@@ -87,6 +87,9 @@ label{font-size:14px;color:var(--dim);display:block;margin-bottom:6px}
 #tasks li.done::before{content:"✓ "}
 #roleChip{font-family:"Chakra Petch";font-weight:700;font-size:15px;border-radius:999px;padding:6px 14px;background:var(--cyan);color:#04121a}
 #roleChip.imp{background:var(--red);color:#fff}
+#roleChip.sher{background:var(--yel);color:#1a1300}
+#bSher.on{background:var(--yel);border-color:var(--yel);color:#1a1300}
+.sherT{color:var(--yel)}
 #roleChip.ghost{background:#55607e;color:#fff}
 #hudBtns{right:max(14px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:grid;grid-template-columns:repeat(2,76px);gap:10px}
 #sabBar{left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 150px);background:rgba(60,8,16,.92);border:2px solid var(--red);border-radius:14px;padding:8px 16px;text-align:center;max-width:92vw;pointer-events:none}
@@ -180,6 +183,7 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 .minibar i{display:block;height:100%;background:var(--green)}
 .tt tr.left td:first-child{border-left:3px solid var(--red)}
 .tt .imp{color:var(--red);font-weight:600}
+.tt .sher{color:var(--yel);font-weight:600}
 .hphase h2{font-size:clamp(30px,4.5vw,48px)}
 .check{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--ink);margin:0}
 .check input{width:20px;height:20px}
@@ -293,6 +297,7 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
   <button class="act" id="bUse">USE<small>E</small></button>
   <button class="act" id="bReport">REPORT<small>R</small></button>
   <button class="act" id="bKill" hidden>KILL<small id="kcd">Q</small></button>
+  <button class="act" id="bSher" hidden>SHERIFF<small id="shcd">Q</small></button>
   <button class="act" id="bVent" hidden>VENT<small>V</small></button>
   <button class="act" id="bSab" hidden>SABOTAGE<small id="sabcd">X</small></button>
  </div>
@@ -763,7 +768,7 @@ function drawMeetFx(t){
 }
 let killAnim=null;
 function playKillFx(killer){
- closeOverlays();killAnim={t0:performance.now(),killer,victim:P.pid};$("#killFx").hidden=false;
+ closeOverlays();killAnim={t0:performance.now(),killer,victim:P.pid,sher:!!(P.st&&P.st.sher===killer)};$("#killFx").hidden=false;
 }
 function drawKillFx(t){
  if(!killAnim)return;const e=(t-killAnim.t0)/1000,cv=$("#killCv"),c=cv.getContext("2d");
@@ -793,7 +798,7 @@ function drawKillFx(t){
  if(hit){c.fillStyle="#ffc53d";for(let n=0;n<4;n++){const a=t/300+n*1.57;starShape(c,vx+Math.cos(a)*90,vy-40+Math.sin(a)*22,11)}}
  // words
  if(e>1.3){const a=Math.min(1,(e-1.3)/.4);c.globalAlpha=a;c.fillStyle="#fff";c.textAlign="center";c.font="700 46px 'Chakra Petch',sans-serif";c.fillText("You were eliminated",W/2,92);
-  c.font="600 24px Inter,sans-serif";c.fillStyle="#ffb3bc";c.fillText("by "+nameOf(killAnim.killer),W/2,132);c.globalAlpha=1}
+  c.font="600 24px Inter,sans-serif";c.fillStyle=killAnim.sher?"#ffc53d":"#ffb3bc";c.fillText(killAnim.sher?"The Sheriff got you! ("+nameOf(killAnim.killer)+")":"by "+nameOf(killAnim.killer),W/2,132);c.globalAlpha=1}
  if(flash>0){c.fillStyle=`rgba(255,77,94,${flash*.85})`;c.fillRect(0,0,W,H)}
  if(e>2.9){c.fillStyle=`rgba(5,7,15,${(e-2.9)/.5})`;c.fillRect(0,0,W,H)}
 }
@@ -973,7 +978,8 @@ function applyHost(st){
   P.ph=st.ph;return;
  }
  if(st.gid!==P.gid)newGame(st);
- P.isImp=st.imp.includes(P.pid);
+ P.isImp=st.imp.includes(P.pid);P.isSher=st.sher===P.pid;
+ if(!P.isImp&&st.auto&&Array.isArray(st.auto[P.pid])){let ch=false;for(const si of st.auto[P.pid])if(P.tasks.includes(si)&&!P.done.has(si)){P.done.add(si);ch=true}if(ch){S.nr.presence({dn:[...P.done]}).catch(()=>{});saveProg();toast("Some of your tasks were finished while you were away.",3000)}}
  const alive=!st.dead.includes(P.pid);
  const firstLook=!P.bodySeen.size&&!P.bodiesChecked;P.bodiesChecked=true;
  for(const b of st.bodies||[]){const key=st.gid+":"+b[0];if(P.bodySeen.has(key))continue;P.bodySeen.add(key);if(firstLook)continue;
@@ -1009,7 +1015,8 @@ function setBanner(title,cls,text,extra){$("#bTitle").textContent=title;$("#bTit
 function showReveal(st){
  bannerOrb(P.pid);
  if(P.isImp){const mates=st.imp.filter(i=>i!==P.pid).map(nameOf);setBanner("Impostor","impT","Eliminate crewmates without getting caught. Your tasks are fake: answering them doesn't count, but it helps you blend in."+(mates.length?" Your teammate"+(mates.length>1?"s":"")+": "+mates.join(", ")+".":""))}
- else setBanner("Crewmate","crewT",`Answer review questions at your ${st.cfg.tasks} task stations. There ${st.imp.length===1?"is 1 impostor":"are "+st.imp.length+" impostors"} among you.`);
+ else if(P.isSher)setBanner("Sheriff","sherT",`You're on the crew: answer questions at your ${st.cfg.tasks} task stations. Once per game you can take out any player standing near you, impostor or not, so choose wisely! Your shot unlocks after 20 seconds.`);
+ else setBanner("Crewmate","crewT",`Answer review questions at your ${st.cfg.tasks} task stations. There ${st.imp.length===1?"is 1 impostor":"are "+st.imp.length+" impostors"} among you`+(st.sher?", and a Sheriff hiding in the crew.":"."));
 }
 function showEject(st){
  const r=st.m&&st.m.res;if(!r)return;
@@ -1025,7 +1032,7 @@ function showEnd(st){
  const imps=document.createElement("p");imps.textContent="Impostor"+(st.imp.length>1?"s":"")+": "+st.imp.map(nameOf).join(", ");
  const mine=document.createElement("p");mine.className="note";mine.textContent=`You answered ${P.qr} right and missed ${P.qw}.`;
  p.append(imps,mine);
- setBanner((crewWin?"Crew":"Impostors")+" win",crewWin?"crewT":"impT",(me?"Victory! ":"Defeat. ")+(st.why||""),p);
+ setBanner(crewWin?"Crew wins":"Impostors win",crewWin?"crewT":"impT",(me?"Victory! ":"Defeat. ")+(st.why||""),p);
 }
 
 /* ---------- questions ---------- */
@@ -1122,11 +1129,13 @@ function nearby(){
  if(!P.alive)return r;
  for(const b of st.bodies||[]){if(Math.hypot(b[1]-P.x,b[2]-P.y)<REP_D){r.body=b[0];break}}
  if(Math.hypot(BTN.x-P.x,BTN.y-P.y)<BTN_D&&(st.em[P.pid]||0)<st.cfg.em&&!(st.sab&&SAB[st.sab.k].crit))r.btn=true;
+ if(P.isSher&&!st.shot){let sd=KILL_D;for(const [pid,p] of playersFromPeers()){if(pid===P.pid||!st.roster.includes(pid)||st.dead.includes(pid)||p.presence.vt>=0)continue;const d=Math.hypot(p.presence.x-P.x,p.presence.y-P.y);if(d<sd){sd=d;r.shoot=pid}}}
  if(P.isImp){let vd=VENT_D;VENTS.forEach((v,i)=>{const d=Math.hypot(v.x-P.x,v.y-P.y);if(d<vd){vd=d;r.vent=i}})}
  if(P.isImp){let kd=KILL_D;for(const [pid,p] of playersFromPeers()){if(pid===P.pid||!st.roster.includes(pid)||st.imp.includes(pid)||st.dead.includes(pid)||p.presence.vt>=0)continue;const d=Math.hypot(p.presence.x-P.x,p.presence.y-P.y);if(d<kd){kd=d;r.kill=pid}}}
  return r;
 }
-let NB={use:-1,body:null,btn:false,kill:null,vent:-1,fix:-1};
+let NB={use:-1,body:null,btn:false,kill:null,vent:-1,fix:-1,shoot:null};
+function doShoot(){const st=P.st;if(!P.isSher||!P.alive||!st||st.shot||st.sc>0||!NB.shoot)return;act("x",NB.shoot);const f=$("#killFlash");f.style.transition="none";f.style.opacity="1";requestAnimationFrame(()=>{f.style.transition="opacity .6s";f.style.opacity="0"})}
 function openSabMenu(){const st=P.st;if(!st||!P.isImp||st.ph!=="play"||st.cfg.sab===false)return;const box=$("#sabBtns");box.textContent="";
  for(const k of Object.keys(SAB)){const b=document.createElement("button");b.className=SAB[k].crit?"bad":"go";b.textContent=SAB[k].label;b.disabled=!!st.sab||st.sabCd>0||P.vent>=0;b.onclick=()=>{act("s",k);$("#sabMenu").hidden=true};box.append(b)}
  $("#sabMenu").hidden=false}
@@ -1139,7 +1148,7 @@ function doVent(){if(P.vent>=0)exitVent();else if(NB.vent>=0)enterVent(NB.vent)}
 function doUse(){if(P.task!=null||$("#qModal").hidden===false||P.vent>=0)return;if(NB.fix>=0)openFix(NB.fix);else if(NB.use>=0)openTask(NB.use);else if(NB.btn)act("e")}
 function doReport(){if(NB.body)act("r",NB.body)}
 function doKill(){const st=P.st;if(P.vent<0&&NB.kill&&st&&st.kc&&st.kc[P.pid]===0){act("k",NB.kill);const f=$("#killFlash");f.style.transition="none";f.style.opacity="1";requestAnimationFrame(()=>{f.style.transition="opacity .6s";f.style.opacity="0"})}}
-$("#bVent").onclick=doVent;$("#bSab").onclick=doSab;$("#sabClose").onclick=()=>$("#sabMenu").hidden=true;$("#bUse").onclick=doUse;$("#bReport").onclick=doReport;$("#bKill").onclick=doKill;
+$("#bVent").onclick=doVent;$("#bSher").onclick=doShoot;$("#bSab").onclick=doSab;$("#sabClose").onclick=()=>$("#sabMenu").hidden=true;$("#bUse").onclick=doUse;$("#bReport").onclick=doReport;$("#bKill").onclick=doKill;
 $("#bMap").onclick=()=>{$("#mini").hidden=!$("#mini").hidden};$("#mini").onclick=()=>$("#mini").hidden=true;
 $("#tasks").onclick=()=>$("#tasks").classList.toggle("open");
 addEventListener("keydown",e=>{
@@ -1149,7 +1158,7 @@ addEventListener("keydown",e=>{
  const k=e.key.toLowerCase();
  if(k==="escape"){$("#qModal").hidden=true;P.task=null;$("#mini").hidden=true}
  if(!$("#qModal").hidden||!$("#meet").hidden)return;
- if(k==="e"||k===" ")doUse();else if(k==="r")doReport();else if(k==="q")doKill();else if(k==="m")$("#mini").hidden=!$("#mini").hidden;else if(k==="v")doVent();else if(k==="x")doSab();
+ if(k==="e"||k===" ")doUse();else if(k==="r")doReport();else if(k==="q"){if(P.isSher)doShoot();else doKill()}else if(k==="m")$("#mini").hidden=!$("#mini").hidden;else if(k==="v")doVent();else if(k==="x")doSab();
  if(P.vent>=0&&(k==="arrowleft"||k==="arrowright"||k==="a"||k==="d")){const l=ventLinks(P.vent);if(l.length)moveVent(k==="arrowleft"||k==="a"?l[0]:l[l.length-1])}
  if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k))e.preventDefault();
 });
@@ -1226,12 +1235,12 @@ function renderMini(t){
 }
 function updateHud(){
  const st=P.st;if(!st||!st.roster)return;
- const rc=$("#roleChip");rc.textContent=(P.alive?"":"Ghost · ")+(P.isImp?"Impostor":"Crewmate");rc.className=P.isImp?"imp":(P.alive?"":"ghost");
+ const rc=$("#roleChip");rc.textContent=(P.alive?"":"Ghost · ")+(P.isImp?"Impostor":P.isSher?"Sheriff":"Crewmate");rc.className=P.isImp?"imp":!P.alive?"ghost":P.isSher?"sher":"";
  const pr=st.prog||[0,1],pct=Math.round(100*pr[0]/Math.max(1,pr[1]));$("#progTxt").textContent=pct+"%";$("#progBar").style.width=pct+"%";
  $("#tasksH").textContent=P.isImp?"Fake tasks":"Your tasks";
  const ul=$("#taskList"),key=P.tasks.join()+"|"+[...(P.isImp?P.fake:P.done)].join()+"|"+JSON.stringify(P.steps);
  if(ul.dataset.k!==key){ul.dataset.k=key;ul.textContent="";for(const si of P.tasks){const li=document.createElement("li");const need=stepsFor(P.gid,si),got=P.steps[si]||0,fin=(P.isImp?P.fake:P.done).has(si);li.textContent=ST[si].room+": "+ST[si].name+(need>1&&!fin?" ("+Math.min(got,need)+"/"+need+")":"");if((P.isImp?P.fake:P.done).has(si))li.className="done";ul.append(li)}}
- $("#bKill").hidden=!P.isImp||!P.alive;$("#bReport").hidden=!P.alive;$("#bVent").hidden=!P.isImp||!P.alive;$("#bSab").hidden=!P.isImp||st.cfg.sab===false;
+ $("#bKill").hidden=!P.isImp||!P.alive;$("#bSher").hidden=!P.isSher||!P.alive||!!st.shot;$("#bReport").hidden=!P.alive;$("#bVent").hidden=!P.isImp||!P.alive;$("#bSab").hidden=!P.isImp||st.cfg.sab===false;
 }
 function hudButtons(){
  const st=P.st;NB=nearby();
@@ -1242,7 +1251,8 @@ function hudButtons(){
   else bar.hidden=true;
   if(P.fix!=null&&!(sb&&!sb.fixed.includes(P.fix)&&PANELS[P.fix].k===sb.k)){$("#qModal").hidden=true;P.fix=null;P.task=null}}
  $("#bReport").classList.toggle("on",!!NB.body);
- const kc=st&&st.kc?st.kc[P.pid]:null;$("#bKill").classList.toggle("on",!!NB.kill&&kc===0);$("#bVent").classList.toggle("on",NB.vent>=0||P.vent>=0);$("#bVent").firstChild.textContent=P.vent>=0?"EXIT":"VENT";$("#kcd").textContent=kc>0?kc+"s":"Q";
+ const kc=st&&st.kc?st.kc[P.pid]:null;$("#bKill").classList.toggle("on",!!NB.kill&&kc===0);
+ if(P.isSher&&st){$("#bSher").classList.toggle("on",!!NB.shoot&&!(st.sc>0));$("#shcd").textContent=st.sc>0?st.sc+"s":"1 shot"}$("#bVent").classList.toggle("on",NB.vent>=0||P.vent>=0);$("#bVent").firstChild.textContent=P.vent>=0?"EXIT":"VENT";$("#kcd").textContent=kc>0?kc+"s":"Q";
 }
 let last=performance.now();
 function frame(t){
@@ -1258,7 +1268,8 @@ function frame(t){
 requestAnimationFrame(frame);
 
 /* ================= HOST ================= */
-const H={st:null,pub:"",deadline:0,lastSeq:{},killT:{},absent:{},doneC:{},players:new Map(),real:{},showRoles:false,showMap:false,cfg:{imp:1,tasks:5,cd:25,vt:90,conf:true,em:1,sab:true},sets:[],setId:null,Qh:[],timer:null,uiKey:""};
+const AUTO_MS=45000;
+const H={st:null,pub:"",deadline:0,lastSeq:{},killT:{},absent:{},auto:{},autoAcc:{},lastDn:{},players:new Map(),real:{},showRoles:false,showMap:false,cfg:{imp:1,tasks:5,cd:25,vt:90,conf:true,em:1,sab:true,sher:true},sets:[],setId:null,Qh:[],timer:null,uiKey:""};
 function genCode(){const a="ABCDEFGHJKMNPQRSTUVWXYZ";let s="";for(let i=0;i<4;i++)s+=a[Math.floor(Math.random()*a.length)];return s}
 $("#hostBtn").onclick=async()=>{
  const err=$("#hostErr");err.textContent="";
@@ -1293,17 +1304,26 @@ function hostTick(fast){
  for(const p of S.nr.peers()){const pr=p.presence;if(pr&&pr.role==="player"&&typeof pr.pid==="string"&&/^[a-z0-9]{4,12}$/.test(pr.pid)){const ex=pl.get(pr.pid);if(!ex||p.updatedAt>ex.updatedAt)pl.set(pr.pid,p)}}
  H.players=pl;
  for(const [pid,p] of pl){const a=p.presence.a;if(a&&typeof a.n==="number"&&a.n>(H.lastSeq[pid]||0)){H.lastSeq[pid]=a.n;if(st.ph==="play"&&st.roster.includes(pid))handleAct(pid,p.presence,a,now)}}
- if(st.ph==="reveal"&&now>=H.deadline){st.ph="play";st.imp.forEach(i=>H.killT[i]=now);H.sabReady=now+20000}
+ if(st.ph==="reveal"&&now>=H.deadline){st.ph="play";st.imp.forEach(i=>H.killT[i]=now);H.sabReady=now+20000;H.sherReady=now+20000}
  if(st.ph==="play"||st.ph==="meet"){
   for(const id of st.roster){if(pl.has(id)){delete H.absent[id];continue}if(!alive(id))continue;H.absent[id]=H.absent[id]||now;if(now-H.absent[id]>30000){st.dead.push(id);st.left=(st.left||[]).concat(id)}}
  }
  if(st.roster){
-  let tot=0,dn=0;
-  for(const id of st.roster){if(st.imp.includes(id))continue;const asg=tasksFor(st.gid,id,st.cfg.tasks);tot+=asg.length;const pr=pl.get(id)?.presence;if(pr&&pr.g===st.gid&&Array.isArray(pr.dn)){const s=new Set(pr.dn);H.doneC[id]=asg.filter(i=>s.has(i)).length}dn+=H.doneC[id]||0}
-  st.prog=[dn,tot];
+  /* crew tasks; a crewmate who has left the game gets one unfinished task done for every 45 s of play */
+  const dt=Math.max(0,Math.min(1000,now-(H.lastTick||now)));H.lastTick=now;
+  let tot=0,dn=0;const dc={};
+  for(const id of st.roster){if(st.imp.includes(id))continue;const asg=tasksFor(st.gid,id,st.cfg.tasks);tot+=asg.length;
+   const pr=pl.get(id)?.presence;if(pr&&pr.g===st.gid&&Array.isArray(pr.dn))H.lastDn[id]=pr.dn.slice();
+   const auto=H.auto[id]||(H.auto[id]=[]),doneSet=new Set([...(H.lastDn[id]||[]),...auto]);
+   if(!pl.has(id)&&st.ph==="play"){H.autoAcc[id]=(H.autoAcc[id]||0)+dt;if(H.autoAcc[id]>=AUTO_MS){H.autoAcc[id]-=AUTO_MS;const next=asg.find(i=>!doneSet.has(i));if(next!==undefined){auto.push(next);doneSet.add(next)}}}
+   else if(pl.has(id))H.autoAcc[id]=0;
+   const c=asg.filter(i=>doneSet.has(i)).length;dc[id]=c;dn+=c}
+  st.prog=[dn,tot];st.dc=dc;
+  const au={};for(const id in H.auto)if(H.auto[id].length)au[id]=H.auto[id];if(Object.keys(au).length)st.auto=au;else delete st.auto;
  }
  if(st.ph==="play"){
   if(st.sab&&SAB[st.sab.k].crit){st.sab.secs=Math.max(0,Math.ceil((H.sabDeadline-now)/1000));if(now>=H.sabDeadline){st.ph="end";st.win="imp";st.why=st.sab.k==="engine"?"The engine melted down.":"Life support failed.";st.kc={};st.sab=null;H.final=snapshotStats()}}
+  st.sc=st.sher&&!st.shot?Math.max(0,Math.ceil((H.sherReady-now)/1000)):0;
   st.sabCd=st.sab||st.cfg.sab===false?0:Math.max(0,Math.ceil((H.sabReady-now)/1000));
   if(st.ph==="play"){st.kc={};for(const i of st.imp)if(alive(i))st.kc[i]=Math.max(0,Math.ceil((st.cfg.cd*1000-(now-(H.killT[i]||now)))/1000));
   checkWin();}
@@ -1324,6 +1344,8 @@ function handleAct(pid,pr,a,now){
   if(Math.hypot(pr.x-tp.x,pr.y-tp.y)>KILL_D+70||pr.vt>=0||tp.vt>=0)return;if(now-(H.killT[pid]||0)<st.cfg.cd*1000-1500)return;
   st.dead.push(tg);st.bodies.push([tg,Math.round(tp.x),Math.round(tp.y),pid]);H.killT[pid]=now;checkWin()}
  else if(a.t==="r"){const b=(st.bodies||[]).find(b=>b[0]===a.p);if(!b||Math.hypot(pr.x-b[1],pr.y-b[2])>REP_D+90)return;startMeeting(pid,a.p,now)}
+ else if(a.t==="x"){const tg=a.p;if(pid!==st.sher||st.shot||now<H.sherReady||tg===pid||!st.roster.includes(tg)||!alive(tg)||pr.vt>=0)return;const tp=H.players.get(tg)?.presence;if(!tp||tp.vt>=0||Math.hypot(pr.x-tp.x,pr.y-tp.y)>KILL_D+70)return;
+  st.shot=true;st.dead.push(tg);st.bodies.push([tg,Math.round(tp.x),Math.round(tp.y),pid]);checkWin()}
  else if(a.t==="s"){const k=a.p;if(!st.imp.includes(pid)||st.cfg.sab===false||st.sab||now<H.sabReady||pr.vt>=0||!SAB[k])return;st.sab={k,id:++H.sabN,fixed:[],secs:SAB[k].crit?SAB_T:0};H.sabDeadline=now+SAB_T*1000}
  else if(a.t==="f"){const q=PANELS[a.p];if(!q||!st.sab||q.k!==st.sab.k||st.sab.fixed.includes(a.p)||Math.hypot(pr.x-q.x,pr.y-q.y)>USE_D+90)return;st.sab.fixed.push(a.p);if(st.sab.fixed.length>=panelsOf(st.sab.k).length){st.sab=null;H.sabReady=now+30000}}
  else if(a.t==="e"){if(st.sab&&SAB[st.sab.k].crit)return;if((st.em[pid]||0)>=st.cfg.em||Math.hypot(pr.x-BTN.x,pr.y-BTN.y)>BTN_D+90)return;st.em[pid]=(st.em[pid]||0)+1;startMeeting(pid,null,now)}
@@ -1361,9 +1383,10 @@ function startGame(){
  const imp=shuffle(ids.slice()).slice(0,ni);
  const nm={};ids.forEach(id=>{const pr=H.players.get(id).presence;nm[id]=[String(pr.nm||"Player").slice(0,14),Math.max(0,Math.min(11,pr.col|0)),Math.max(-1,Math.min(HATS.length-1,typeof pr.hat==="number"?pr.hat|0:-1))]});
  const set=H.sets.find(s=>s.id===H.setId);
- H.st={ph:"reveal",gid:rid(6),set:H.setId,tt:set?set.title:"",cfg:{...H.cfg},roster:ids,imp,nm,dead:[],bodies:[],em:{},m:null,prog:[0,1],kc:{},win:null,sab:null,sabCd:0};H.sabReady=Infinity;H.sabN=0;
+ H.st={ph:"reveal",gid:rid(6),set:H.setId,tt:set?set.title:"",cfg:{...H.cfg},roster:ids,imp,nm,dead:[],bodies:[],em:{},m:null,prog:[0,1],kc:{},win:null,sab:null,sabCd:0,sher:null,shot:false,sc:0};H.sabReady=Infinity;H.sabN=0;H.sherReady=Infinity;
+ {const crewIds=ids.filter(i=>!imp.includes(i));if(H.cfg.sher!==false&&crewIds.length>=2)H.st.sher=crewIds[Math.floor(Math.random()*crewIds.length)]}
  H.lastSeq={};for(const id of ids){const a=H.players.get(id).presence.a;H.lastSeq[id]=a&&typeof a.n==="number"?a.n:0}
- H.deadline=Date.now()+6000;H.killT={};H.absent={};H.doneC={};H.final=null;H.forceEnd=false;H.uiKey="";
+ H.deadline=Date.now()+6000;H.killT={};H.absent={};H.auto={};H.autoAcc={};H.lastDn={};H.lastTick=0;H.final=null;H.forceEnd=false;H.uiKey="";
  loadHostQs();publish();renderHost(true);
 }
 async function loadHostQs(){H.Qh=[];try{const s=await S.db.doc("sets/"+H.setId).get();if(s.exists)H.Qh=cleanQs(s.data().questions)}catch(e){}}
@@ -1402,13 +1425,14 @@ function renderHost(force){
    <div><label for="cEm">Meetings per player</label><select id="cEm">${[0,1,2].map(v=>`<option${v===H.cfg.em?" selected":""}>${v}</option>`).join("")}</select></div>
   </div>
   <p class="note" style="margin:0">${(()=>{const n=H.players.size,mx=Math.max(1,Math.floor((n-1)/2));return n>=3?`With ${n} players: up to ${mx} impostor${mx>1?"s":""} (the game never allows half or more). About 1 impostor per 6–8 players plays well, so ${Math.max(1,Math.round(n/7))} for this group.`:"About 1 impostor per 6–8 players plays well."})()}</p>
+  <label class="check"><input type="checkbox" id="cSher"${H.cfg.sher!==false?" checked":""}> Add a Sheriff (a crewmate who can take out one player per game)</label>
   <label class="check"><input type="checkbox" id="cSab"${H.cfg.sab!==false?" checked":""}> Impostors can sabotage (lights, engine, life support)</label>
   <label class="check"><input type="checkbox" id="cConf"${H.cfg.conf?" checked":""}> Reveal whether ejected players were impostors</label>
   <p class="err" id="hErr"></p>
   <button class="go" id="hStart">Start game</button>
   <p class="note">Each player needs their own device. Keep this tab open: it runs the game.</p></div></div>`;
   const bind=(id,k,num)=>{const e=$("#"+id);if(e)e.onchange=()=>{H.cfg[k]=num?parseInt(e.value):e.checked;H.st.cfg={...H.cfg};publish()}};
-  bind("cImp","imp",1);bind("cTasks","tasks",1);bind("cCd","cd",1);bind("cVt","vt",1);bind("cEm","em",1);bind("cConf","conf",0);bind("cSab","sab",0);
+  bind("cImp","imp",1);bind("cTasks","tasks",1);bind("cCd","cd",1);bind("cVt","vt",1);bind("cEm","em",1);bind("cConf","conf",0);bind("cSab","sab",0);bind("cSher","sher",0);
   const hs=$("#hSet");if(hs)hs.onchange=()=>{H.setId=hs.value||null;const s=H.sets.find(x=>x.id===H.setId);H.st.set=H.setId;H.st.tt=s?s.title:"";publish()};
   $("#hStart").onclick=startGame;
  }else{
@@ -1421,14 +1445,14 @@ function renderHost(force){
   if(st.ph==="end"){
    const f=H.final||{rows:[],miss:[]};
    head=`<h2 class="${st.win==="crew"?"crewT":st.win==="imp"?"impT":""}">${st.win==="crew"?"Crew wins":st.win==="imp"?"Impostors win":"Round over"}</h2><p style="font-size:20px;margin:0">${esc(st.why)} Impostor${st.imp.length>1?"s":""}: ${esc(st.imp.map(nameOf).join(", "))}</p><div class="row"><button class="go" id="hNew">Back to lobby for a new round</button></div>`;
-   body=`<div class="hgrid"><div class="panel"><h3>Review results</h3><div class="tbl"><table><thead><tr><th>Player</th><th>Role</th><th>Right</th><th>Missed</th><th>Accuracy</th></tr></thead><tbody>${f.rows.sort((a,b)=>(b.qr+b.qw?b.qr/(b.qr+b.qw):0)-(a.qr+a.qw?a.qr/(a.qr+a.qw):0)).map(r=>`<tr><td>${esc(nameOf(r.id))}</td><td>${st.imp.includes(r.id)?"Impostor":"Crew"}</td><td class="n">${r.qr}</td><td class="n">${r.qw}</td><td class="n">${r.qr+r.qw?Math.round(100*r.qr/(r.qr+r.qw))+"%":"–"}</td></tr>`).join("")}</tbody></table></div></div>
+   body=`<div class="hgrid"><div class="panel"><h3>Review results</h3><div class="tbl"><table><thead><tr><th>Player</th><th>Role</th><th>Right</th><th>Missed</th><th>Accuracy</th></tr></thead><tbody>${f.rows.sort((a,b)=>(b.qr+b.qw?b.qr/(b.qr+b.qw):0)-(a.qr+a.qw?a.qr/(a.qr+a.qw):0)).map(r=>`<tr><td>${esc(nameOf(r.id))}</td><td>${st.imp.includes(r.id)?"Impostor":r.id===st.sher?"Sheriff":"Crew"}</td><td class="n">${r.qr}</td><td class="n">${r.qw}</td><td class="n">${r.qr+r.qw?Math.round(100*r.qr/(r.qr+r.qw))+"%":"–"}</td></tr>`).join("")}</tbody></table></div></div>
    <div class="panel"><h3>Most-missed questions</h3>${f.miss.length?`<ol style="margin:0;padding-left:20px;display:grid;gap:8px">${f.miss.map(([qi,n])=>{const q=H.Qh[qi];return`<li>${q?esc(q.q)+` <span class="note">(answer: ${esc(q.a[q.c])})</span>`:"Question "+(+qi+1)} <b>× ${n}</b></li>`}).join("")}</ol>`:'<p class="note">No missed questions this round.</p>'}</div></div>`;
   }
   if(st.ph!=="end"){
    const ids=st.roster;
    body=`<div class="panel"><div class="lbl" style="display:flex;justify-content:space-between"><b>Crew task progress</b><b>${pct}%</b></div><div class="bigbar"><i style="width:${pct}%"></i></div></div>
    <div class="hgrid"><div class="panel"><div class="row" style="justify-content:space-between"><h3>Players</h3><div class="row"><label class="check"><input type="checkbox" id="hRoles"${H.showRoles?" checked":""}> Show roles (teacher only)</label><label class="check"><input type="checkbox" id="hMapT"${H.showMap?" checked":""}> Show map</label><label class="check"><input type="checkbox" id="hTasksT"${H.showTasks?" checked":""}> Show task checklist (teacher only)</label></div></div>
-   <div class="plist">${ids.map(id=>{const pr=H.players.get(id)?.presence;const ok=pr&&pr.g===st.gid;const role=H.showRoles?(st.imp.includes(id)?"Impostor":"Crew")+(alive(id)?"":" · out"):"";return pcard(id,[role,ok?`${pr.qr|0} right · ${pr.qw|0} missed`:(H.players.has(id)?"":"disconnected")].filter(Boolean).join(" · "),(H.showRoles&&st.imp.includes(id)?"imp ":"")+(H.showRoles&&!alive(id)?"dead":""))}).join("")}</div></div>
+   <div class="plist">${ids.map(id=>{const pr=H.players.get(id)?.presence;const ok=pr&&pr.g===st.gid;const role=H.showRoles?(st.imp.includes(id)?"Impostor":id===st.sher?"Sheriff":"Crew")+(alive(id)?"":" · out"):"";return pcard(id,[role,ok?`${pr.qr|0} right · ${pr.qw|0} missed`:(H.players.has(id)?"":"disconnected")].filter(Boolean).join(" · "),(H.showRoles&&st.imp.includes(id)?"imp ":"")+(H.showRoles&&!alive(id)?"dead":""))}).join("")}</div></div>
    <div class="panel" ${H.showMap?"":"hidden"}><h3>Live map</h3><div id="specWrap"><canvas id="specCv"></canvas></div></div></div>
    ${H.showTasks?taskTable(st,id=>H.players.get(id)?.presence):""}
    <div class="row"><button id="hEnd" class="ghostbtn">End this round</button></div>`;
@@ -1445,14 +1469,15 @@ function renderHost(force){
 }
 function taskTable(st,get){
  const rows=st.roster.map(id=>{const pr=get(id),ok=pr&&pr.g===st.gid,imp=st.imp.includes(id),asg=tasksFor(st.gid,id,st.cfg.tasks);
-  const dn=ok&&Array.isArray(pr.dn)?asg.filter(i=>pr.dn.includes(i)).length:0;
+  const dn=st.dc&&typeof st.dc[id]==="number"?st.dc[id]:ok&&Array.isArray(pr.dn)?asg.filter(i=>pr.dn.includes(i)).length:0;
+  const auto=st.auto&&Array.isArray(st.auto[id])?st.auto[id].length:0;
   const part=ok&&pr.sp&&typeof pr.sp==="object"?asg.filter(i=>!(pr.dn||[]).includes(i)&&(pr.sp[i]|0)>0).length:0;
   const n=st.nm&&st.nm[id]?st.nm[id]:["Player",0];
-  return{id,name:n[0],col:n[1],imp,dead:st.dead.includes(id),on:!!pr,dn,tot:asg.length,part,qr:ok?pr.qr|0:0,qw:ok?pr.qw|0:0}});
+  return{id,name:n[0],col:n[1],imp,dead:st.dead.includes(id),on:!!pr,dn,tot:asg.length,part,qr:ok?pr.qr|0:0,qw:ok?pr.qw|0:0,auto}});
  rows.sort((a,b)=>(a.imp-b.imp)||(a.dn/a.tot-b.dn/b.tot)||a.name.localeCompare(b.name));
  const crew=rows.filter(r=>!r.imp),fin=crew.filter(r=>r.dn>=r.tot).length;
  return`<div class="panel"><h3>${fin} of ${crew.length} crewmates have finished all their tasks</h3>
- <div class="tbl"><table class="tt"><thead><tr><th>Player</th><th>Role</th><th>Status</th><th>Tasks done</th><th>Started</th><th>Right</th><th>Missed</th></tr></thead><tbody>${rows.map(r=>`<tr class="${!r.imp&&r.dn<r.tot?"left":""}"><td><span class="dot" style="display:inline-block;vertical-align:middle;margin-right:8px;width:18px;height:18px;background:${colOf(r.col)}"></span>${esc(r.name)}</td><td class="${r.imp?"imp":""}">${r.imp?"Impostor":"Crew"}</td><td>${!r.on?"Disconnected":r.dead?"Ghost":"Alive"}</td><td class="n">${r.imp?'<span class="note">fake tasks</span>':`<span class="minibar"><i style="width:${Math.round(100*r.dn/Math.max(1,r.tot))}%"></i></span>${r.dn} / ${r.tot}`}</td><td class="n">${r.imp?"":r.part}</td><td class="n">${r.qr}</td><td class="n">${r.qw}</td></tr>`).join("")}</tbody></table></div>
+ <div class="tbl"><table class="tt"><thead><tr><th>Player</th><th>Role</th><th>Status</th><th>Tasks done</th><th>Started</th><th>Right</th><th>Missed</th></tr></thead><tbody>${rows.map(r=>`<tr class="${!r.imp&&r.dn<r.tot?"left":""}"><td><span class="dot" style="display:inline-block;vertical-align:middle;margin-right:8px;width:18px;height:18px;background:${colOf(r.col)}"></span>${esc(r.name)}</td><td class="${r.imp?"imp":r.id===st.sher?"sher":""}">${r.imp?"Impostor":r.id===st.sher?"Sheriff":"Crew"}</td><td>${!r.on?(r.imp||r.dn>=r.tot?"Disconnected":"Disconnected · auto-finishing"):r.dead?"Ghost":"Alive"}${r.auto?` <span class="note">(${r.auto} auto)</span>`:""}</td><td class="n">${r.imp?'<span class="note">fake tasks</span>':`<span class="minibar"><i style="width:${Math.round(100*r.dn/Math.max(1,r.tot))}%"></i></span>${r.dn} / ${r.tot}`}</td><td class="n">${r.imp?"":r.part}</td><td class="n">${r.qr}</td><td class="n">${r.qw}</td></tr>`).join("")}</tbody></table></div>
  <p class="note" style="margin:0">Red edge = still has tasks left. "Started" = tasks partway done (some need 2–3 answers).</p></div>`;
 }
 const M={timer:null};
@@ -1480,7 +1505,7 @@ function renderSpec(t){
  for(const id of st.roster){const pr=H.players.get(id)?.presence;if(!pr||typeof pr.x!=="number")continue;c.save();if(pr.vt>=0)c.globalAlpha=.35;c.translate(pr.x,pr.y);c.scale(1.8,1.8);drawOrb(c,0,0,colOf(pr.col|0),pr.d===-1?-1:1,{ghost:!alive(id),hat:typeof pr.hat==="number"?pr.hat|0:-1,name:String(pr.nm||"").slice(0,14),nameCol:H.showRoles&&st.imp.includes(id)?"#ff4d5e":"#fff"});c.restore()}
 }
 
-if(window.__IR_TEST)window.__ir={PANELS,playEjectFx,playMeetFx,stepsFor,VENTS,HATS,drawOrb,colOf,walkable,spawn,USE_D,P,H,S,ST,act,openTask,castVote,startGame,newRound};
+if(window.__IR_TEST)window.__ir={PANELS,AUTO_MS,playEjectFx,playMeetFx,stepsFor,VENTS,HATS,drawOrb,colOf,walkable,spawn,USE_D,P,H,S,ST,act,openTask,castVote,startGame,newRound};
 /* ================= QUESTION BANK ================= */
 const SAMPLE_QS=[{"a": ["Legislative", "Executive", "Judicial"], "c": 0, "q": "Which branch of government makes the laws?"}, {"a": ["Judicial", "Legislative", "Executive"], "c": 0, "q": "Which branch interprets the laws?"}, {"a": ["The Bill of Rights", "The Articles of Confederation", "The Federalist Papers", "The Preamble"], "c": 0, "q": "The first ten amendments to the Constitution are called what?"}, {"a": ["2", "1", "It depends on population", "4"], "c": 0, "q": "How many U.S. senators does each state have?"}, {"a": ["2 years", "4 years", "6 years", "Life"], "c": 0, "q": "How long is a term for a member of the House of Representatives?"}, {"a": ["6 years", "2 years", "4 years", "8 years"], "c": 0, "q": "How long is a U.S. senator's term?"}, {"a": ["First Amendment", "Second Amendment", "Fifth Amendment", "Tenth Amendment"], "c": 0, "q": "Which amendment protects freedom of speech and religion?"}, {"a": ["Checks and balances", "Federalism", "Popular sovereignty", "Judicial review"], "c": 0, "q": "The power of each branch to limit the other branches is called…"}, {"a": ["Federalism", "Separation of powers", "Republicanism", "Checks and balances"], "c": 0, "q": "Sharing power between the national and state governments is called…"}, {"a": ["Marbury v. Madison", "Brown v. Board of Education", "Miranda v. Arizona", "Plessy v. Ferguson"], "c": 0, "q": "Which case established the Supreme Court's power of judicial review?"}, {"a": ["The President", "The Speaker of the House", "The Secretary of Defense", "The Chief Justice"], "c": 0, "q": "Who is commander in chief of the military?"}, {"a": ["Pass the bill again with a two-thirds vote in both houses", "Ask the Supreme Court to approve it", "Pass it again with a simple majority", "Nothing; a veto is final"], "c": 0, "q": "What can Congress do to override a presidential veto?"}, {"a": ["Popular sovereignty", "Limited government", "Federalism", "Due process"], "c": 0, "q": "The opening words \"We the People\" show which principle?"}, {"a": ["9", "7", "11", "12"], "c": 0, "q": "How many justices sit on the U.S. Supreme Court?"}, {"a": ["The Articles of Confederation", "The Declaration of Independence", "The Magna Carta", "The Mayflower Compact"], "c": 0, "q": "Which document did the Constitution replace?"}, {"a": ["270", "218", "300", "538"], "c": 0, "q": "How many votes in the Electoral College does a candidate need to win the presidency?"}, {"a": ["The states or the people", "The President", "Congress", "The Supreme Court"], "c": 0, "q": "The Tenth Amendment reserves powers not given to the federal government to…"}, {"a": ["True", "False"], "c": 0, "q": "True or false: The Vice President is the President of the Senate."}, {"a": ["26th", "19th", "15th", "24th"], "c": 0, "q": "Which amendment lowered the voting age to 18?"}, {"a": ["The Speaker of the House", "The Vice President", "The Senate Majority Leader", "The President pro tempore"], "c": 0, "q": "Who leads the House of Representatives?"}];
 const B={cur:null,draft:null,dirty:false,unsub:null,loaded:false};
