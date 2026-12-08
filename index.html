@@ -92,6 +92,8 @@ label{font-size:14px;color:var(--dim);display:block;margin-bottom:6px}
 #ventNav{left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 110px);background:rgba(10,15,30,.92);border:1px solid var(--red);border-radius:14px;padding:10px 14px;display:grid;gap:8px;justify-items:center;max-width:92vw}
 #ventNav button{min-height:40px;font-size:14px}
 #bVent.on{background:#8e4ec6;border-color:#8e4ec6;color:#fff}
+#meetFx{position:fixed;inset:0;z-index:31;background:#05070f;display:grid;place-items:center}
+#meetFx canvas{width:min(100vw,900px);height:min(56vw,504px)}
 #killFx{position:fixed;inset:0;z-index:30;background:#05070f;display:grid;place-items:center}
 #killFx canvas{width:min(100vw,900px);height:min(56vw,504px)}
 #killFlash{position:fixed;inset:0;z-index:25;pointer-events:none;background:radial-gradient(circle,rgba(255,77,94,0) 40%,rgba(255,77,94,.55));opacity:0;transition:opacity .5s}
@@ -114,6 +116,10 @@ label{font-size:14px;color:var(--dim);display:block;margin-bottom:6px}
 #qcard .qhead h3{font-size:16px;color:var(--yel)}
 #qText{font-size:clamp(19px,2.6vw,24px);font-weight:600;line-height:1.35}
 #qOpts{display:grid;gap:10px}
+#qStep b{color:var(--yel)}
+.pips{display:inline-flex;gap:6px;vertical-align:middle;margin-left:8px}
+.pips i{width:12px;height:12px;border-radius:50%;border:2px solid var(--yel)}
+.pips i.on{background:var(--yel)}
 #qOpts button{text-align:left;padding:12px 16px;min-height:52px;font-weight:500;font-size:17px;line-height:1.3}
 #qOpts button.right{background:var(--green);border-color:var(--green);color:#03170b}
 #qOpts button.wrong{background:var(--red);border-color:var(--red);color:#fff}
@@ -278,11 +284,12 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 </section>
 
 <!-- OVERLAYS -->
+<div id="meetFx" hidden><canvas id="meetCv" width="900" height="504"></canvas></div>
 <div id="killFx" hidden><canvas id="killCv" width="900" height="504"></canvas></div>
 <div id="killFlash"></div>
 <div class="overlay" id="qModal" hidden><div class="card" id="qcard">
  <div class="qhead"><h3 id="qTitle">Task</h3><button id="qClose" class="ghostbtn" aria-label="Close task">Close</button></div>
- <div id="qText"></div><div id="qOpts"></div><div id="qMsg"></div>
+ <div id="qStep" class="note" style="margin:0"></div><div id="qText"></div><div id="qOpts"></div><div id="qMsg"></div>
 </div></div>
 <div class="overlay" id="banner" hidden><div class="banner"><canvas id="bannerCv" width="320" height="320"></canvas><h2 id="bTitle"></h2><p id="bText"></p><div id="bExtra"></div></div></div>
 <div class="overlay" id="meet" hidden><div class="card">
@@ -305,7 +312,7 @@ const store={get(k){try{return sessionStorage.getItem(k)}catch(e){return null}},
 
 /* ---------- world ---------- */
 const K=1.35,sv=v=>Math.round(v*K);
-const WW=sv(2700),WH=sv(1700),R=18,VIS=400,VIS_IMP=520,USE_D=80,KILL_D=110,REP_D=140,BTN={x:sv(1300),y:sv(400)},BTN_D=160,TABLE_R=sv(62),SPEED=300,SPAWN_R=sv(130);
+const WW=sv(2700),WH=sv(1700),R=18,VIS=200,VIS_IMP=520,USE_D=80,KILL_D=110,REP_D=140,BTN={x:sv(1300),y:sv(400)},BTN_D=160,TABLE_R=sv(62),SPEED=300,SPAWN_R=sv(130);
 const COLORS=[["Red","#e5484d"],["Blue","#3e63dd"],["Green","#30a46c"],["Pink","#e93d82"],["Orange","#f76b15"],["Yellow","#ffc53d"],["Charcoal","#4a5163"],["White","#e6e9f0"],["Purple","#8e4ec6"],["Brown","#a1724e"],["Cyan","#00a2c7"],["Lime","#99d52a"]];
 const scR=o=>{const r={...o};for(const k of["x","y","w","h","r"])if(k in r)r[k]=sv(r[k]);return r};
 const ROOMS=[
@@ -607,6 +614,42 @@ function drawBody(c,b,t){
  const hat=hatOf(b[0]);if(hat>=0){c.save();const hx=b[1]+36*e,hy=b[2]+(R-4)-Math.sin(e*Math.PI)*70*(1-e*.3);c.translate(hx,hy);c.rotate(e*5);c.scale(.8,.8);drawHat(c,hat,1,t);c.restore()}
 }
 function starShape(c,x,y,r){c.beginPath();for(let k=0;k<10;k++){const a=k*Math.PI/5-Math.PI/2,rr=k%2?r*.45:r;c.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}c.closePath();c.fill()}
+let meetAnim=null;
+function playMeetFx(m,done){meetAnim={t0:performance.now(),by:m.by,body:m.body,done};$("#meetFx").hidden=false}
+function drawMeetFx(t){
+ if(!meetAnim)return;const e=(t-meetAnim.t0)/1000;
+ if(e>2.6){const d=meetAnim.done;meetAnim=null;$("#meetFx").hidden=true;d&&d();return}
+ const c=$("#meetCv").getContext("2d"),W=900,H=504,rep=!!meetAnim.body;
+ const bc=colOf(colIdx(meetAnim.by));
+ c.setTransform(1,0,0,1,0,0);
+ // backdrop with sweeping alarm light
+ c.fillStyle=rep?"#0d1430":"#2a0a12";c.fillRect(0,0,W,H);
+ c.save();c.translate(W/2,H*.62);c.rotate(t/260);
+ for(let k=0;k<2;k++){c.rotate(Math.PI);const g=c.createLinearGradient(0,0,700,0);g.addColorStop(0,rep?"rgba(76,201,240,.35)":"rgba(255,77,94,.45)");g.addColorStop(1,"rgba(0,0,0,0)");c.fillStyle=g;c.beginPath();c.moveTo(0,0);c.lineTo(700,-160);c.lineTo(700,160);c.fill()}
+ c.restore();
+ const pulse=(Math.sin(e*14)+1)/2;c.fillStyle=`rgba(${rep?"76,201,240":"255,77,94"},${.08+.1*pulse})`;c.fillRect(0,0,W,H);
+ if(!rep){
+  // the caller hops onto the big red button and slams it
+  const hop=Math.min(1,e/.45),press=e>.45?Math.min(1,(e-.45)/.12):0,bx=W/2,by=H*.78;
+  c.fillStyle="#2b3554";c.beginPath();c.ellipse(bx,by+18,150,34,0,0,7);c.fill();
+  c.fillStyle="#7a1d27";c.beginPath();c.ellipse(bx,by,96,30,0,0,7);c.fill();
+  const g=c.createRadialGradient(bx-25,by-40,6,bx,by-10,95);g.addColorStop(0,"#ff9aa4");g.addColorStop(1,"#e5303f");c.fillStyle=g;c.beginPath();c.ellipse(bx,by-22+press*16,90,46-press*14,0,Math.PI,0);c.lineTo(bx+90,by);c.ellipse(bx,by,90,26,0,0,Math.PI);c.fill();
+  const ox=-180+(bx-(-180))*hop,oy=by-150-Math.sin(hop*Math.PI)*140+press*12;
+  c.save();c.translate(ox,oy);c.scale(3.2,3.2*(1-press*.15));drawOrb(c,0,0,bc,1,{hat:hatOf(meetAnim.by)});c.restore();
+  if(press>0&&e<1.4){c.strokeStyle=`rgba(255,255,255,${1-(e-.45)/.95})`;c.lineWidth=6;for(let k=0;k<3;k++){const r=60+(e-.45)*260+k*40;c.beginPath();c.ellipse(bx,by-10,r*1.6,r*.5,0,0,7);c.stroke()}}
+ }else{
+  // the reporter spots the body: exclamation mark pops
+  const bx=W*.62,by=H*.74;c.save();c.translate(bx,by);c.scale(3.4,3.4);drawOrb(c,0,0,colOf(colIdx(meetAnim.body)),1,{dead:true,hat:hatOf(meetAnim.body)});c.restore();
+  const slide=Math.min(1,e/.4);c.save();c.translate(-150+(W*.3+150)*slide,by-20);c.scale(3.2,3.2);drawOrb(c,0,0,bc,1,{hat:hatOf(meetAnim.by),walk:slide<1});c.restore();
+  if(e>.45){const s=Math.min(1,(e-.45)/.15),wob=Math.sin(e*30)*.15*(1-Math.min(1,(e-.45)/.6));c.save();c.translate(W*.3,by-150);c.rotate(wob);c.scale(s,s);c.fillStyle="#ffc53d";c.beginPath();c.moveTo(-14,-60);c.lineTo(14,-60);c.lineTo(7,10);c.lineTo(-7,10);c.fill();c.beginPath();c.arc(0,32,11,0,7);c.fill();c.restore()}
+ }
+ // headline slams in
+ if(e>.5){const k=Math.min(1,(e-.5)/.18),sc=3-2*k,shake=e<.9?Math.sin(e*90)*6*(1-(e-.5)/.4):0;
+  c.save();c.translate(W/2+shake,112);c.scale(sc,sc);c.globalAlpha=k;c.textAlign="center";c.font="800 64px 'Chakra Petch',sans-serif";c.lineWidth=10;c.strokeStyle="#05070f";
+  const txt=rep?"DEAD BODY REPORTED":"EMERGENCY MEETING";c.strokeText(txt,0,0);c.fillStyle=rep?"#4cc9f0":"#ff4d5e";c.fillText(txt,0,0);c.restore()}
+ if(e>.9){c.globalAlpha=Math.min(1,(e-.9)/.3);c.textAlign="center";c.font="600 26px Inter,sans-serif";c.fillStyle="#fff";c.fillText(rep?nameOf(meetAnim.by)+" found "+nameOf(meetAnim.body):"Called by "+nameOf(meetAnim.by),W/2,160);c.globalAlpha=1}
+ if(e>2.2){c.fillStyle=`rgba(5,7,15,${(e-2.2)/.4})`;c.fillRect(0,0,W,H)}
+}
 let killAnim=null;
 function playKillFx(killer){
  closeOverlays();killAnim={t0:performance.now(),killer,victim:P.pid};$("#killFx").hidden=false;
@@ -834,8 +877,8 @@ function applyHost(st){
  updateHud();
 }
 function newGame(st){
- P.bodiesChecked=false;P.gid=st.gid;P.tasks=tasksFor(st.gid,P.pid,st.cfg.tasks);P.done=new Set();P.fake=new Set();P.qr=0;P.qw=0;P.ms=[];
- try{const sv=JSON.parse(store.get("ir-g-"+st.gid)||"null");if(sv){P.done=new Set(sv.dn||[]);P.fake=new Set(sv.fk||[]);P.qr=sv.qr|0;P.qw=sv.qw|0;P.ms=sv.ms||[]}}catch(e){}P.vote=null;P.alive=true;P.ph=null;P.mid=null;P.rp={};P.vent=-1;P.bodySeen=new Set();$("#ventNav").hidden=true;
+ P.bodiesChecked=false;P.gid=st.gid;P.tasks=tasksFor(st.gid,P.pid,st.cfg.tasks);P.done=new Set();P.fake=new Set();P.qr=0;P.qw=0;P.ms=[];P.steps={};
+ try{const sv=JSON.parse(store.get("ir-g-"+st.gid)||"null");if(sv){P.done=new Set(sv.dn||[]);P.fake=new Set(sv.fk||[]);P.qr=sv.qr|0;P.qw=sv.qw|0;P.ms=sv.ms||[];P.steps=sv.sp&&typeof sv.sp==="object"?sv.sp:{}}}catch(e){}P.vote=null;P.alive=true;P.ph=null;P.mid=null;P.rp={};P.vent=-1;P.bodySeen=new Set();$("#ventNav").hidden=true;
  const i=st.roster.indexOf(P.pid),sp=spawn(i,st.roster.length);P.x=sp.x;P.y=sp.y;
  S.nr.presence({g:st.gid,dn:[...P.done],qr:P.qr,qw:P.qw,ms:P.ms,v:null,vt:-1,x:P.x,y:P.y}).catch(()=>{});
  show("game");resize();
@@ -843,11 +886,13 @@ function newGame(st){
 function onPhase(st,prev){
  if(st.ph==="reveal"){closeOverlays();showReveal(st)}
  else if(st.ph==="play"){closeOverlays();if(prev==="eject"||prev==="meet")toast(P.isImp?"Back to work. Your kill button is recharging.":"Back to your tasks.",2500)}
- else if(st.ph==="meet"){closeOverlays();P.vent=-1;$("#ventNav").hidden=true;const i=st.roster.indexOf(P.pid),sp=spawn(i,st.roster.length);P.x=sp.x;P.y=sp.y;S.nr.presence({x:P.x,y:P.y,vt:-1}).catch(()=>{});P.vote=null;P.pick=null;$("#meet").hidden=false;renderMeeting()}
+ else if(st.ph==="meet"){closeOverlays();P.vent=-1;$("#ventNav").hidden=true;const i=st.roster.indexOf(P.pid),sp=spawn(i,st.roster.length);P.x=sp.x;P.y=sp.y;S.nr.presence({x:P.x,y:P.y,vt:-1}).catch(()=>{});P.vote=null;P.pick=null;
+  if(killAnim){killAnim=null;$("#killFx").hidden=true}
+  if((st.m.secs|0)>=st.cfg.vt-1)playMeetFx(st.m,()=>{if(P.st&&P.st.ph==="meet"){$("#meet").hidden=false;renderMeeting()}});else{$("#meet").hidden=false;renderMeeting()}}
  else if(st.ph==="eject"){closeOverlays();showEject(st)}
  else if(st.ph==="end"){closeOverlays();showEnd(st)}
 }
-function closeOverlays(){$("#ventNav").hidden=true;$("#qModal").hidden=true;$("#meet").hidden=true;$("#banner").hidden=true;$("#mini").hidden=true;P.task=null}
+function closeOverlays(){if(meetAnim&&!(P.st&&P.st.ph==="meet")){meetAnim=null;$("#meetFx").hidden=true}$("#ventNav").hidden=true;$("#qModal").hidden=true;$("#meet").hidden=true;$("#banner").hidden=true;$("#mini").hidden=true;P.task=null}
 function bannerOrb(pid,dead,ghost){const cv=$("#bannerCv"),c=cv.getContext("2d");c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,320,320);if(!pid){cv.hidden=true;return}cv.hidden=false;c.setTransform(4,0,0,4,160,180);drawOrb(c,0,0,colOf(colIdx(pid)),1,{dead,ghost,hat:hatOf(pid)})}
 function setBanner(title,cls,text,extra){$("#bTitle").textContent=title;$("#bTitle").className=cls||"";$("#bText").textContent=text||"";const x=$("#bExtra");x.textContent="";if(extra)x.append(extra);$("#banner").hidden=false}
 function showReveal(st){
@@ -885,6 +930,8 @@ async function loadSet(id){
 function cleanQs(a){return(Array.isArray(a)?a:[]).filter(q=>q&&typeof q.q==="string"&&Array.isArray(q.a)&&q.a.length>=2&&q.c>=0&&q.c<q.a.length).map(q=>({q:q.q,a:q.a.map(String),c:q.c|0}))}
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function nextQIndex(){const Q=P.Q;if(!Q.list.length)return -1;if(Q.ptr>=Q.order.length){Q.order=shuffle(Q.list.map((_,i)=>i));Q.ptr=0}return Q.order[Q.ptr++]}
+/* some tasks take 2 or 3 correct answers; fixed per station for each game */
+function stepsFor(gid,si){const r=hash(gid+"#"+si)%100;return r<40?1:r<75?2:3}
 function openTask(si){
  P.task=si;const s=ST[si];
  $("#qTitle").textContent=s.name+" · "+s.room+(P.isImp?" (fake task)":"");
@@ -892,6 +939,7 @@ function openTask(si){
 }
 function askQ(){
  const qi=nextQIndex(),opts=$("#qOpts");opts.textContent="";$("#qMsg").textContent="";
+ {const si=P.task,need=stepsFor(P.gid,si),got=Math.min(need,P.steps[si]||0),st=$("#qStep");st.textContent="";if(need>1){const b=document.createElement("b");b.textContent="Question "+(got+1)+" of "+need;const pp=document.createElement("span");pp.className="pips";for(let i=0;i<need;i++){const d=document.createElement("i");if(i<got)d.className="on";pp.append(d)}st.append(b,pp)}}
  if(qi<0){$("#qText").textContent=P.Q.err||"Loading questions…";if(!P.Q.err)setTimeout(()=>{if(P.task!=null&&!$("#qModal").hidden)askQ()},1200);return}
  const q=P.Q.list[qi];$("#qText").textContent=q.q;
  const order=shuffle(q.a.map((_,i)=>i));let locked=false;
@@ -901,7 +949,10 @@ function answer(qi,ai,btn,opts){
  const q=P.Q.list[qi],ok=ai===q.c,si=P.task;
  [...opts.children].forEach(b=>b.disabled=true);
  if(ok){
-  btn.classList.add("right");btn.disabled=false;P.qr++;$("#qMsg").textContent="Correct!";$("#qMsg").style.color="var(--green)";
+  btn.classList.add("right");btn.disabled=false;P.qr++;$("#qMsg").style.color="var(--green)";
+  const need=stepsFor(P.gid,si);P.steps[si]=(P.steps[si]||0)+1;
+  if(P.steps[si]<need){$("#qMsg").textContent="Correct! "+(need-P.steps[si])+" more to finish this task…";S.nr.presence({qr:P.qr}).catch(()=>{});saveProg();setTimeout(()=>{if(P.task===si&&!$("#qModal").hidden)askQ()},900);return}
+  $("#qMsg").textContent="Correct!";
   if(P.isImp)P.fake.add(si);else P.done.add(si);
   S.nr.presence({dn:[...P.done],qr:P.qr}).catch(()=>{});saveProg();
   setTimeout(()=>{if(P.task===si){$("#qModal").hidden=true;P.task=null;toast(P.isImp?"Fake task done. Nobody suspects a thing.":"Task complete!",1600)}},800);
@@ -942,7 +993,7 @@ const cv=$("#cv");let cam={s:1};
 function resize(){if(screen!=="game")return;fitCanvas(cv)}
 addEventListener("resize",resize);
 function toast(msg,ms){const t=$("#toast");t.textContent=msg;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,ms||2000)}
-function saveProg(){store.set("ir-g-"+P.gid,JSON.stringify({dn:[...P.done],fk:[...P.fake],qr:P.qr,qw:P.qw,ms:P.ms}))}
+function saveProg(){store.set("ir-g-"+P.gid,JSON.stringify({dn:[...P.done],fk:[...P.fake],qr:P.qr,qw:P.qw,ms:P.ms,sp:P.steps}))}
 function act(t,p){P.actN=Math.max(Date.now(),P.actN+1);S.nr.presence({a:{n:P.actN,t,p:p||null}}).catch(()=>{})}
 function nearby(){
  const st=P.st,r={use:-1,body:null,btn:false,kill:null,vent:-1};if(!st||st.ph!=="play"||P.vent>=0)return r;
@@ -1048,8 +1099,8 @@ function updateHud(){
  const rc=$("#roleChip");rc.textContent=(P.alive?"":"Ghost · ")+(P.isImp?"Impostor":"Crewmate");rc.className=P.isImp?"imp":(P.alive?"":"ghost");
  const pr=st.prog||[0,1],pct=Math.round(100*pr[0]/Math.max(1,pr[1]));$("#progTxt").textContent=pct+"%";$("#progBar").style.width=pct+"%";
  $("#tasksH").textContent=P.isImp?"Fake tasks":"Your tasks";
- const ul=$("#taskList"),key=P.tasks.join()+"|"+[...(P.isImp?P.fake:P.done)].join();
- if(ul.dataset.k!==key){ul.dataset.k=key;ul.textContent="";for(const si of P.tasks){const li=document.createElement("li");li.textContent=ST[si].room+": "+ST[si].name;if((P.isImp?P.fake:P.done).has(si))li.className="done";ul.append(li)}}
+ const ul=$("#taskList"),key=P.tasks.join()+"|"+[...(P.isImp?P.fake:P.done)].join()+"|"+JSON.stringify(P.steps);
+ if(ul.dataset.k!==key){ul.dataset.k=key;ul.textContent="";for(const si of P.tasks){const li=document.createElement("li");const need=stepsFor(P.gid,si),got=P.steps[si]||0,fin=(P.isImp?P.fake:P.done).has(si);li.textContent=ST[si].room+": "+ST[si].name+(need>1&&!fin?" ("+Math.min(got,need)+"/"+need+")":"");if((P.isImp?P.fake:P.done).has(si))li.className="done";ul.append(li)}}
  $("#bKill").hidden=!P.isImp||!P.alive;$("#bReport").hidden=!P.alive;$("#bVent").hidden=!P.isImp||!P.alive;
 }
 function hudButtons(){
@@ -1065,6 +1116,7 @@ function frame(t){
   if(screen==="home")drawScene(t);
   if(screen==="game"){updateMove(dt);render(t,dt);renderMini(t);hudButtons();drawKillFx(t)}
   if(screen==="hostv")renderSpec(t);
+  drawMeetFx(t);
  }catch(e){console.error(e)}
  requestAnimationFrame(frame);
 }
@@ -1120,7 +1172,7 @@ function hostTick(fast){
   checkWin();
  }
  if(st.ph==="meet"){
-  st.m.secs=Math.max(0,Math.ceil((H.deadline-now)/1000));
+  st.m.secs=Math.min(st.cfg.vt,Math.max(0,Math.ceil((H.deadline-now)/1000)));
   const voters=st.roster.filter(id=>alive(id)&&pl.has(id));const vd=[];const counts={};
   for(const id of voters){const v=pl.get(id).presence.v;if(v&&v.m===st.m.id&&(v.v==="skip"||(st.roster.includes(v.v)&&alive(v.v)))){vd.push(id);counts[v.v]=(counts[v.v]||0)+1}}
   st.m.vd=vd;
@@ -1137,7 +1189,7 @@ function handleAct(pid,pr,a,now){
  else if(a.t==="r"){const b=(st.bodies||[]).find(b=>b[0]===a.p);if(!b||Math.hypot(pr.x-b[1],pr.y-b[2])>REP_D+90)return;startMeeting(pid,a.p,now)}
  else if(a.t==="e"){if((st.em[pid]||0)>=st.cfg.em||Math.hypot(pr.x-BTN.x,pr.y-BTN.y)>BTN_D+90)return;st.em[pid]=(st.em[pid]||0)+1;startMeeting(pid,null,now)}
 }
-function startMeeting(by,body,now){const st=H.st;if(st.ph!=="play")return;st.ph="meet";st.m={id:(st.m?st.m.id:0)+1,by,body,secs:st.cfg.vt,vd:[]};H.deadline=now+st.cfg.vt*1000}
+function startMeeting(by,body,now){const st=H.st;if(st.ph!=="play")return;st.ph="meet";st.m={id:(st.m?st.m.id:0)+1,by,body,secs:st.cfg.vt,vd:[]};H.deadline=now+st.cfg.vt*1000+2600;if(screen==="hostv")playMeetFx(st.m,()=>{})}
 function tally(counts,now){
  const st=H.st;let best=null,bc=0,tie=false;
  for(const [k,c] of Object.entries(counts)){if(c>bc){best=k;bc=c;tie=false}else if(c===bc)tie=true}
@@ -1255,7 +1307,7 @@ function renderSpec(t){
  for(const id of st.roster){const pr=H.players.get(id)?.presence;if(!pr||typeof pr.x!=="number")continue;c.save();if(pr.vt>=0)c.globalAlpha=.35;c.translate(pr.x,pr.y);c.scale(1.8,1.8);drawOrb(c,0,0,colOf(pr.col|0),pr.d===-1?-1:1,{ghost:!alive(id),hat:typeof pr.hat==="number"?pr.hat|0:-1,name:String(pr.nm||"").slice(0,14),nameCol:H.showRoles&&st.imp.includes(id)?"#ff4d5e":"#fff"});c.restore()}
 }
 
-if(window.__IR_TEST)window.__ir={VENTS,HATS,drawOrb,colOf,walkable,spawn,USE_D,P,H,S,ST,act,openTask,castVote,startGame,newRound};
+if(window.__IR_TEST)window.__ir={playMeetFx,stepsFor,VENTS,HATS,drawOrb,colOf,walkable,spawn,USE_D,P,H,S,ST,act,openTask,castVote,startGame,newRound};
 /* ================= QUESTION BANK ================= */
 const SAMPLE_QS=[{"a": ["Legislative", "Executive", "Judicial"], "c": 0, "q": "Which branch of government makes the laws?"}, {"a": ["Judicial", "Legislative", "Executive"], "c": 0, "q": "Which branch interprets the laws?"}, {"a": ["The Bill of Rights", "The Articles of Confederation", "The Federalist Papers", "The Preamble"], "c": 0, "q": "The first ten amendments to the Constitution are called what?"}, {"a": ["2", "1", "It depends on population", "4"], "c": 0, "q": "How many U.S. senators does each state have?"}, {"a": ["2 years", "4 years", "6 years", "Life"], "c": 0, "q": "How long is a term for a member of the House of Representatives?"}, {"a": ["6 years", "2 years", "4 years", "8 years"], "c": 0, "q": "How long is a U.S. senator's term?"}, {"a": ["First Amendment", "Second Amendment", "Fifth Amendment", "Tenth Amendment"], "c": 0, "q": "Which amendment protects freedom of speech and religion?"}, {"a": ["Checks and balances", "Federalism", "Popular sovereignty", "Judicial review"], "c": 0, "q": "The power of each branch to limit the other branches is called…"}, {"a": ["Federalism", "Separation of powers", "Republicanism", "Checks and balances"], "c": 0, "q": "Sharing power between the national and state governments is called…"}, {"a": ["Marbury v. Madison", "Brown v. Board of Education", "Miranda v. Arizona", "Plessy v. Ferguson"], "c": 0, "q": "Which case established the Supreme Court's power of judicial review?"}, {"a": ["The President", "The Speaker of the House", "The Secretary of Defense", "The Chief Justice"], "c": 0, "q": "Who is commander in chief of the military?"}, {"a": ["Pass the bill again with a two-thirds vote in both houses", "Ask the Supreme Court to approve it", "Pass it again with a simple majority", "Nothing; a veto is final"], "c": 0, "q": "What can Congress do to override a presidential veto?"}, {"a": ["Popular sovereignty", "Limited government", "Federalism", "Due process"], "c": 0, "q": "The opening words \"We the People\" show which principle?"}, {"a": ["9", "7", "11", "12"], "c": 0, "q": "How many justices sit on the U.S. Supreme Court?"}, {"a": ["The Articles of Confederation", "The Declaration of Independence", "The Magna Carta", "The Mayflower Compact"], "c": 0, "q": "Which document did the Constitution replace?"}, {"a": ["270", "218", "300", "538"], "c": 0, "q": "How many votes in the Electoral College does a candidate need to win the presidency?"}, {"a": ["The states or the people", "The President", "Congress", "The Supreme Court"], "c": 0, "q": "The Tenth Amendment reserves powers not given to the federal government to…"}, {"a": ["True", "False"], "c": 0, "q": "True or false: The Vice President is the President of the Senate."}, {"a": ["26th", "19th", "15th", "24th"], "c": 0, "q": "Which amendment lowered the voting age to 18?"}, {"a": ["The Speaker of the House", "The Vice President", "The Senate Majority Leader", "The President pro tempore"], "c": 0, "q": "Who leads the House of Representatives?"}];
 const B={cur:null,draft:null,dirty:false,unsub:null,loaded:false};
