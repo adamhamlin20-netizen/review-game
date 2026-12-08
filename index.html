@@ -175,6 +175,11 @@ table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--edge)}
 th{color:var(--dim);font-weight:600;font-size:13px}
 td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tt td,.tt th{padding:7px 10px}
+.minibar{display:inline-block;width:110px;height:10px;border-radius:5px;background:#0b1226;border:1px solid #233056;overflow:hidden;vertical-align:middle;margin-right:8px}
+.minibar i{display:block;height:100%;background:var(--green)}
+.tt tr.left td:first-child{border-left:3px solid var(--red)}
+.tt .imp{color:var(--red);font-weight:600}
 .hphase h2{font-size:clamp(30px,4.5vw,48px)}
 .check{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--ink);margin:0}
 .check input{width:20px;height:20px}
@@ -254,6 +259,7 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
   <div class="teacher" id="teacherBox" hidden>
    <div class="row" style="justify-content:space-between"><span class="note" id="tWho">Teacher tools</span><button id="tOut" class="ghostbtn" style="min-height:36px">Sign out</button></div>
    <div class="row"><button id="hostBtn" class="go">Host a game</button><button id="bankBtn">Question bank</button></div>
+   <div class="row"><input id="monCode" maxlength="4" placeholder="Code" aria-label="Game code to monitor" style="max-width:120px;text-transform:uppercase;letter-spacing:.15em"><button id="monBtn">Monitor a game</button></div>
    <p class="err" id="hostErr"></p>
   </div>
   <div class="row" style="justify-content:space-between"><span id="conn">Connecting…</span><button id="tSign" class="ghostbtn" style="min-height:36px">Teacher sign-in</button></div>
@@ -307,6 +313,10 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 </section>
 
 <!-- BANK -->
+<section id="monv" class="screen pad" hidden style="padding-block:calc(env(safe-area-inset-top,0px) + 20px) 40px">
+ <div class="htop"><div><div class="note">Teacher monitor (only on this device) · game</div><div class="disp" id="monCodeShow" style="font-size:34px;color:var(--yel)"></div></div><button id="monBack" class="ghostbtn">Stop monitoring</button></div>
+ <div id="monBody" style="margin-top:16px"></div>
+</section>
 <section id="bank" class="screen pad" hidden>
  <div class="htop"><h1 style="font-size:clamp(32px,4vw,44px)">Question bank</h1><button id="bankBack" class="ghostbtn">Back</button></div>
  <div class="bgrid">
@@ -757,7 +767,7 @@ function playKillFx(killer){
 }
 function drawKillFx(t){
  if(!killAnim)return;const e=(t-killAnim.t0)/1000,cv=$("#killCv"),c=cv.getContext("2d");
- if(e>3.4){killAnim=null;$("#killFx").hidden=true;toast(P.isImp?"You were eliminated.":"You were eliminated. Ghosts can still finish tasks!",4000);return}
+ if(e>3.4){killAnim=null;$("#killFx").hidden=true;toast(P.isImp?"You were eliminated. As a ghost you can still sabotage!":"You were eliminated. Ghosts can still finish tasks!",4000);return}
  const W=900,H=504,kc=colOf(colIdx(killAnim.killer)),vc=colOf(colIdx(killAnim.victim));
  c.setTransform(1,0,0,1,0,0);
  const flash=Math.max(0,1-e/.35);c.fillStyle="#0b1020";c.fillRect(0,0,W,H);
@@ -807,7 +817,7 @@ function drawScene(t){
 /* ---------- app state ---------- */
 const S={room:null,user:null,db:null,canEdit:false,nr:null,mode:null,booted:false};
 let screen="home";
-function show(id){for(const s of["home","wait","game","hostv","bank"])$("#"+s).hidden=s!==id;screen=id;document.documentElement.style.overflow=id==="game"?"hidden":""}
+function show(id){for(const s of["home","wait","game","hostv","bank","monv"])$("#"+s).hidden=s!==id;screen=id;document.documentElement.style.overflow=id==="game"?"hidden":""}
 let myCol=0;{const sv=parseInt(store.get("ir-col"));if(sv>=0&&sv<12)myCol=sv;const n=store.get("ir-nick");if(n)$("#nick").value=n}
 let myHat=(()=>{const v=parseInt(store.get("ir-hat"));return v>=0&&v<HATS.length?v:Math.floor(Math.random()*HATS.length)})();
 const hatBox=$("#hats");
@@ -970,7 +980,7 @@ function applyHost(st){
   BODY_FX[b[0]]=performance.now();
   if(b[0]===P.pid&&st.ph==="play")playKillFx(b[3]);
   if(b[3]===P.pid){P.x=b[1];P.y=b[2];S.nr.presence({x:P.x,y:P.y}).catch(()=>{});const f=$("#killFlash");f.style.transition="none";f.style.opacity="1";requestAnimationFrame(()=>{f.style.transition="opacity .6s";f.style.opacity="0"})}}
- if(P.alive&&!alive&&st.ph==="play"){P.alive=false;if(P.vent>=0)exitVent();if(!st.bodies.some(b=>b[0]===P.pid))toast(P.isImp?"You were eliminated.":"You were eliminated. Ghosts can still finish tasks!",4000)}
+ if(P.alive&&!alive&&st.ph==="play"){P.alive=false;if(P.vent>=0)exitVent();if(!st.bodies.some(b=>b[0]===P.pid))toast(P.isImp?"You were eliminated. As a ghost you can still sabotage!":"You were eliminated. Ghosts can still finish tasks!",4000)}
  P.alive=alive;
  const mid=st.m?st.m.id:null;
  if(st.ph!==P.ph||mid!==P.mid){const prev=P.ph;P.ph=st.ph;P.mid=mid;onPhase(st,prev)}
@@ -981,7 +991,7 @@ function newGame(st){
  P.bodiesChecked=false;P.gid=st.gid;P.tasks=tasksFor(st.gid,P.pid,st.cfg.tasks);P.done=new Set();P.fake=new Set();P.qr=0;P.qw=0;P.ms=[];P.steps={};
  try{const sv=JSON.parse(store.get("ir-g-"+st.gid)||"null");if(sv){P.done=new Set(sv.dn||[]);P.fake=new Set(sv.fk||[]);P.qr=sv.qr|0;P.qw=sv.qw|0;P.ms=sv.ms||[];P.steps=sv.sp&&typeof sv.sp==="object"?sv.sp:{}}}catch(e){}P.vote=null;P.alive=true;P.ph=null;P.mid=null;P.rp={};P.vent=-1;P.bodySeen=new Set();$("#ventNav").hidden=true;
  const i=st.roster.indexOf(P.pid),sp=spawn(i,st.roster.length);P.x=sp.x;P.y=sp.y;
- S.nr.presence({g:st.gid,dn:[...P.done],qr:P.qr,qw:P.qw,ms:P.ms,v:null,vt:-1,x:P.x,y:P.y}).catch(()=>{});
+ S.nr.presence({g:st.gid,dn:[...P.done],sp:P.steps,qr:P.qr,qw:P.qw,ms:P.ms,v:null,vt:-1,x:P.x,y:P.y}).catch(()=>{});
  show("game");resize();
 }
 function onPhase(st,prev){
@@ -1059,10 +1069,10 @@ function answer(qi,ai,btn,opts){
  if(ok){
   btn.classList.add("right");btn.disabled=false;P.qr++;$("#qMsg").style.color="var(--green)";
   const need=stepsFor(P.gid,si);P.steps[si]=(P.steps[si]||0)+1;
-  if(P.steps[si]<need){$("#qMsg").textContent="Correct! "+(need-P.steps[si])+" more to finish this task…";S.nr.presence({qr:P.qr}).catch(()=>{});saveProg();setTimeout(()=>{if(P.task===si&&!$("#qModal").hidden)askQ()},900);return}
+  if(P.steps[si]<need){$("#qMsg").textContent="Correct! "+(need-P.steps[si])+" more to finish this task…";S.nr.presence({qr:P.qr,sp:P.steps}).catch(()=>{});saveProg();setTimeout(()=>{if(P.task===si&&!$("#qModal").hidden)askQ()},900);return}
   $("#qMsg").textContent="Correct!";
   if(P.isImp)P.fake.add(si);else P.done.add(si);
-  S.nr.presence({dn:[...P.done],qr:P.qr}).catch(()=>{});saveProg();
+  S.nr.presence({dn:[...P.done],sp:P.steps,qr:P.qr}).catch(()=>{});saveProg();
   setTimeout(()=>{if(P.task===si){$("#qModal").hidden=true;P.task=null;toast(P.isImp?"Fake task done. Nobody suspects a thing.":"Task complete!",1600)}},800);
  }else{
   btn.classList.add("wrong");btn.disabled=false;P.qw++;P.ms.push(qi);if(P.ms.length>60)P.ms.shift();
@@ -1117,7 +1127,7 @@ function nearby(){
  return r;
 }
 let NB={use:-1,body:null,btn:false,kill:null,vent:-1,fix:-1};
-function openSabMenu(){const st=P.st;if(!st||!P.isImp||!P.alive||st.ph!=="play"||st.cfg.sab===false)return;const box=$("#sabBtns");box.textContent="";
+function openSabMenu(){const st=P.st;if(!st||!P.isImp||st.ph!=="play"||st.cfg.sab===false)return;const box=$("#sabBtns");box.textContent="";
  for(const k of Object.keys(SAB)){const b=document.createElement("button");b.className=SAB[k].crit?"bad":"go";b.textContent=SAB[k].label;b.disabled=!!st.sab||st.sabCd>0||P.vent>=0;b.onclick=()=>{act("s",k);$("#sabMenu").hidden=true};box.append(b)}
  $("#sabMenu").hidden=false}
 function doSab(){if(!$("#sabMenu").hidden){$("#sabMenu").hidden=true;return}openSabMenu()}
@@ -1221,7 +1231,7 @@ function updateHud(){
  $("#tasksH").textContent=P.isImp?"Fake tasks":"Your tasks";
  const ul=$("#taskList"),key=P.tasks.join()+"|"+[...(P.isImp?P.fake:P.done)].join()+"|"+JSON.stringify(P.steps);
  if(ul.dataset.k!==key){ul.dataset.k=key;ul.textContent="";for(const si of P.tasks){const li=document.createElement("li");const need=stepsFor(P.gid,si),got=P.steps[si]||0,fin=(P.isImp?P.fake:P.done).has(si);li.textContent=ST[si].room+": "+ST[si].name+(need>1&&!fin?" ("+Math.min(got,need)+"/"+need+")":"");if((P.isImp?P.fake:P.done).has(si))li.className="done";ul.append(li)}}
- $("#bKill").hidden=!P.isImp||!P.alive;$("#bReport").hidden=!P.alive;$("#bVent").hidden=!P.isImp||!P.alive;$("#bSab").hidden=!P.isImp||!P.alive||st.cfg.sab===false;
+ $("#bKill").hidden=!P.isImp||!P.alive;$("#bReport").hidden=!P.alive;$("#bVent").hidden=!P.isImp||!P.alive;$("#bSab").hidden=!P.isImp||st.cfg.sab===false;
 }
 function hudButtons(){
  const st=P.st;NB=nearby();
@@ -1270,7 +1280,7 @@ $("#hostBtn").onclick=async()=>{
 };
 $("#hBack").onclick=async()=>{if(H.st&&H.st.ph!=="lobby"&&H.st.ph!=="end"&&!$("#hBack").dataset.sure){$("#hBack").dataset.sure=1;$("#hBack").textContent="Click again to end the game";setTimeout(()=>{delete $("#hBack").dataset.sure;$("#hBack").textContent="Close game"},3000);return}
  H.timer&&H.timer.stop();try{await S.nr.leave()}catch(e){}S.nr=null;S.mode=null;H.st=null;H.pub="";show("home")};
-function publish(){let st=H.st,s=JSON.stringify(st);if(s.length>3900){st={...st,nm:undefined};s=JSON.stringify(st)}if(s!==H.pub){H.pub=s;S.nr.presence({role:"host",st:JSON.parse(s)}).catch(e=>console.warn("presence",e))}}
+function publish(){let st=H.st,s=JSON.stringify(st);if(s!==H.pub){H.pub=s;S.nr.presence({role:"host",st:JSON.parse(s)}).catch(e=>console.warn("presence",e))}}
 const alive=id=>!H.st.dead.includes(id);
 /* a worker's timer keeps running at full speed even when the host tab is in the background */
 function startTicker(fn,ms){
@@ -1309,7 +1319,7 @@ function hostTick(fast){
  publish();if(!fast)renderHost();
 }
 function handleAct(pid,pr,a,now){
- const st=H.st;if(!alive(pid))return;
+ const st=H.st;if(!alive(pid)&&!(a.t==="s"&&st.imp.includes(pid)))return;
  if(a.t==="k"){const tg=a.p;if(!st.imp.includes(pid)||!st.roster.includes(tg)||st.imp.includes(tg)||!alive(tg))return;const tp=H.players.get(tg)?.presence;if(!tp)return;
   if(Math.hypot(pr.x-tp.x,pr.y-tp.y)>KILL_D+70||pr.vt>=0||tp.vt>=0)return;if(now-(H.killT[pid]||0)<st.cfg.cd*1000-1500)return;
   st.dead.push(tg);st.bodies.push([tg,Math.round(tp.x),Math.round(tp.y),pid]);H.killT[pid]=now;checkWin()}
@@ -1374,7 +1384,7 @@ function pcard(id,extra,cls){
 function renderHost(force){
  if(screen!=="hostv")return;const st=H.st,b=$("#hBody");if(!st)return;
  resolveReal();
- const key=JSON.stringify([{...st,kc:0},H.showRoles,H.showMap,[...H.players].map(([id,p])=>[id,p.presence.nm,p.presence.col,p.presence.qr,p.presence.qw,p.presence.g]),H.sets.map(s=>[s.id,s.title,s.n]),H.setId,H.real,H.cfg]);
+ const key=JSON.stringify([{...st,kc:0},H.showRoles,H.showMap,H.showTasks,[...H.players].map(([id,p])=>[id,p.presence.nm,p.presence.col,p.presence.qr,p.presence.qw,p.presence.g,H.showTasks?p.presence.dn:0,H.showTasks?p.presence.sp:0]),H.sets.map(s=>[s.id,s.title,s.n]),H.setId,H.real,H.cfg]);
  if(!force&&key===H.uiKey)return;H.uiKey=key;
  const active=document.activeElement&&document.activeElement.id;
  if(st.ph==="lobby"){
@@ -1385,12 +1395,13 @@ function renderHost(force){
   <div class="panel"><h3>Game settings</h3>
   <div><label for="hSet">Question set</label>${H.sets.length?`<select id="hSet"><option value="">Choose a set…</option>${opts}</select>`:'<p class="note">No question sets yet. Add one in the Question bank first.</p>'}</div>
   <div class="set2">
-   <div><label for="cImp">Impostors</label><select id="cImp">${[1,2,3].map(v=>`<option${v===H.cfg.imp?" selected":""}>${v}</option>`).join("")}</select></div>
-   <div><label for="cTasks">Tasks per player</label><select id="cTasks">${[3,4,5,6,7,8].map(v=>`<option${v===H.cfg.tasks?" selected":""}>${v}</option>`).join("")}</select></div>
+   <div><label for="cImp">Impostors</label><select id="cImp">${[1,2,3,4,5,6].map(v=>`<option${v===H.cfg.imp?" selected":""}>${v}</option>`).join("")}</select></div>
+   <div><label for="cTasks">Tasks per player</label><select id="cTasks">${[3,4,5,6,7,8,9,10,12,15].map(v=>`<option${v===H.cfg.tasks?" selected":""}>${v}</option>`).join("")}</select></div>
    <div><label for="cCd">Kill cooldown</label><select id="cCd">${[15,20,25,30,40,50].map(v=>`<option value="${v}"${v===H.cfg.cd?" selected":""}>${v} seconds</option>`).join("")}</select></div>
    <div><label for="cVt">Voting time</label><select id="cVt">${[45,60,90,120,180].map(v=>`<option value="${v}"${v===H.cfg.vt?" selected":""}>${v} seconds</option>`).join("")}</select></div>
    <div><label for="cEm">Meetings per player</label><select id="cEm">${[0,1,2].map(v=>`<option${v===H.cfg.em?" selected":""}>${v}</option>`).join("")}</select></div>
   </div>
+  <p class="note" style="margin:0">${(()=>{const n=H.players.size,mx=Math.max(1,Math.floor((n-1)/2));return n>=3?`With ${n} players: up to ${mx} impostor${mx>1?"s":""} (the game never allows half or more). About 1 impostor per 6–8 players plays well, so ${Math.max(1,Math.round(n/7))} for this group.`:"About 1 impostor per 6–8 players plays well."})()}</p>
   <label class="check"><input type="checkbox" id="cSab"${H.cfg.sab!==false?" checked":""}> Impostors can sabotage (lights, engine, life support)</label>
   <label class="check"><input type="checkbox" id="cConf"${H.cfg.conf?" checked":""}> Reveal whether ejected players were impostors</label>
   <p class="err" id="hErr"></p>
@@ -1416,19 +1427,51 @@ function renderHost(force){
   if(st.ph!=="end"){
    const ids=st.roster;
    body=`<div class="panel"><div class="lbl" style="display:flex;justify-content:space-between"><b>Crew task progress</b><b>${pct}%</b></div><div class="bigbar"><i style="width:${pct}%"></i></div></div>
-   <div class="hgrid"><div class="panel"><div class="row" style="justify-content:space-between"><h3>Players</h3><div class="row"><label class="check"><input type="checkbox" id="hRoles"${H.showRoles?" checked":""}> Show roles (teacher only)</label><label class="check"><input type="checkbox" id="hMapT"${H.showMap?" checked":""}> Show map</label></div></div>
+   <div class="hgrid"><div class="panel"><div class="row" style="justify-content:space-between"><h3>Players</h3><div class="row"><label class="check"><input type="checkbox" id="hRoles"${H.showRoles?" checked":""}> Show roles (teacher only)</label><label class="check"><input type="checkbox" id="hMapT"${H.showMap?" checked":""}> Show map</label><label class="check"><input type="checkbox" id="hTasksT"${H.showTasks?" checked":""}> Show task checklist (teacher only)</label></div></div>
    <div class="plist">${ids.map(id=>{const pr=H.players.get(id)?.presence;const ok=pr&&pr.g===st.gid;const role=H.showRoles?(st.imp.includes(id)?"Impostor":"Crew")+(alive(id)?"":" · out"):"";return pcard(id,[role,ok?`${pr.qr|0} right · ${pr.qw|0} missed`:(H.players.has(id)?"":"disconnected")].filter(Boolean).join(" · "),(H.showRoles&&st.imp.includes(id)?"imp ":"")+(H.showRoles&&!alive(id)?"dead":""))}).join("")}</div></div>
    <div class="panel" ${H.showMap?"":"hidden"}><h3>Live map</h3><div id="specWrap"><canvas id="specCv"></canvas></div></div></div>
+   ${H.showTasks?taskTable(st,id=>H.players.get(id)?.presence):""}
    <div class="row"><button id="hEnd" class="ghostbtn">End this round</button></div>`;
   }
   b.innerHTML=`<div class="panel hphase">${head}</div>${body}`;
   const r=$("#hRoles");if(r)r.onchange=()=>{H.showRoles=r.checked;renderHost(true)};
+  const tk=$("#hTasksT");if(tk)tk.onchange=()=>{H.showTasks=tk.checked;renderHost(true)};
   const mt=$("#hMapT");if(mt)mt.onchange=()=>{H.showMap=mt.checked;renderHost(true)};
   const ev=$("#hEndVote");if(ev)ev.onclick=()=>{H.forceEnd=true};
   const nw=$("#hNew");if(nw)nw.onclick=newRound;
   const he=$("#hEnd");if(he)he.onclick=()=>{if(!he.dataset.sure){he.dataset.sure=1;he.textContent="Click again to end the round";return}H.final=snapshotStats();H.st.ph="end";H.st.win="none";H.st.why="The teacher ended the round.";H.st.kc={};publish();renderHost(true)};
  }
  if(active){const e=document.getElementById(active);if(e&&e.focus)e.focus()}
+}
+function taskTable(st,get){
+ const rows=st.roster.map(id=>{const pr=get(id),ok=pr&&pr.g===st.gid,imp=st.imp.includes(id),asg=tasksFor(st.gid,id,st.cfg.tasks);
+  const dn=ok&&Array.isArray(pr.dn)?asg.filter(i=>pr.dn.includes(i)).length:0;
+  const part=ok&&pr.sp&&typeof pr.sp==="object"?asg.filter(i=>!(pr.dn||[]).includes(i)&&(pr.sp[i]|0)>0).length:0;
+  const n=st.nm&&st.nm[id]?st.nm[id]:["Player",0];
+  return{id,name:n[0],col:n[1],imp,dead:st.dead.includes(id),on:!!pr,dn,tot:asg.length,part,qr:ok?pr.qr|0:0,qw:ok?pr.qw|0:0}});
+ rows.sort((a,b)=>(a.imp-b.imp)||(a.dn/a.tot-b.dn/b.tot)||a.name.localeCompare(b.name));
+ const crew=rows.filter(r=>!r.imp),fin=crew.filter(r=>r.dn>=r.tot).length;
+ return`<div class="panel"><h3>${fin} of ${crew.length} crewmates have finished all their tasks</h3>
+ <div class="tbl"><table class="tt"><thead><tr><th>Player</th><th>Role</th><th>Status</th><th>Tasks done</th><th>Started</th><th>Right</th><th>Missed</th></tr></thead><tbody>${rows.map(r=>`<tr class="${!r.imp&&r.dn<r.tot?"left":""}"><td><span class="dot" style="display:inline-block;vertical-align:middle;margin-right:8px;width:18px;height:18px;background:${colOf(r.col)}"></span>${esc(r.name)}</td><td class="${r.imp?"imp":""}">${r.imp?"Impostor":"Crew"}</td><td>${!r.on?"Disconnected":r.dead?"Ghost":"Alive"}</td><td class="n">${r.imp?'<span class="note">fake tasks</span>':`<span class="minibar"><i style="width:${Math.round(100*r.dn/Math.max(1,r.tot))}%"></i></span>${r.dn} / ${r.tot}`}</td><td class="n">${r.imp?"":r.part}</td><td class="n">${r.qr}</td><td class="n">${r.qw}</td></tr>`).join("")}</tbody></table></div>
+ <p class="note" style="margin:0">Red edge = still has tasks left. "Started" = tasks partway done (some need 2–3 answers).</p></div>`;
+}
+const M={timer:null};
+$("#monBtn").onclick=async()=>{
+ const code=$("#monCode").value.trim().toUpperCase().replace(/[^A-Z]/g,""),err=$("#hostErr");err.textContent="";
+ if(code.length!==4){err.textContent="Type the 4-letter game code to monitor.";return}
+ if(!S.room||!S.canEdit){err.textContent="Sign in with your teacher Google account first.";return}
+ try{S.nr=await S.room.join("g-"+code.toLowerCase())}catch(e){err.textContent="Couldn't open that game.";return}
+ S.mode="monitor";$("#monCodeShow").textContent=code;show("monv");M.timer=startTicker(renderMonitor,1000);renderMonitor();
+};
+$("#monBack").onclick=async()=>{M.timer&&M.timer.stop();try{await S.nr.leave()}catch(e){}S.nr=null;S.mode=null;show("home")};
+function renderMonitor(){
+ if(S.mode!=="monitor"||!S.nr)return;const peers=S.nr.peers(),h=findHost(peers),st=h?h.presence.st:null,pl=new Map();
+ for(const p of peers){const pr=p.presence;if(pr&&pr.role==="player"&&typeof pr.pid==="string")pl.set(pr.pid,pr)}
+ const box=$("#monBody");
+ if(!st){box.innerHTML='<p class="note">Waiting for the host… Check the code on the projector.</p>';return}
+ if(!Array.isArray(st.roster)||st.ph==="lobby"){box.innerHTML=`<p class="note">In the lobby with ${pl.size} player${pl.size===1?"":"s"}. The checklist appears when the round starts.</p>`;return}
+ const phase={reveal:"Roles revealed",play:"Round in progress",meet:"Meeting",eject:"Ejection",end:"Round over"}[st.ph]||"";
+ box.innerHTML=`<p class="note" style="margin:0 0 10px">${esc(phase)} · crew task bar ${Math.round(100*(st.prog?st.prog[0]:0)/Math.max(1,st.prog?st.prog[1]:1))}%</p>`+taskTable(st,id=>pl.get(id));
 }
 function renderSpec(t){
  const cvs=$("#specCv");if(!cvs||!H.showMap||!H.st||!H.st.roster)return;const {d}=fitCanvas(cvs),c=cvs.getContext("2d"),s=cvs.width/WW,st=H.st;
