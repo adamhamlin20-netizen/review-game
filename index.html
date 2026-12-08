@@ -89,6 +89,12 @@ label{font-size:14px;color:var(--dim);display:block;margin-bottom:6px}
 #roleChip.imp{background:var(--red);color:#fff}
 #roleChip.ghost{background:#55607e;color:#fff}
 #hudBtns{right:max(14px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:grid;grid-template-columns:repeat(2,76px);gap:10px}
+#ventNav{left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 110px);background:rgba(10,15,30,.92);border:1px solid var(--red);border-radius:14px;padding:10px 14px;display:grid;gap:8px;justify-items:center;max-width:92vw}
+#ventNav button{min-height:40px;font-size:14px}
+#bVent.on{background:#8e4ec6;border-color:#8e4ec6;color:#fff}
+#killFx{position:fixed;inset:0;z-index:30;background:#05070f;display:grid;place-items:center}
+#killFx canvas{width:min(100vw,900px);height:min(56vw,504px)}
+#killFlash{position:fixed;inset:0;z-index:25;pointer-events:none;background:radial-gradient(circle,rgba(255,77,94,0) 40%,rgba(255,77,94,.55));opacity:0;transition:opacity .5s}
 .act{width:76px;height:76px;border-radius:18px;font-family:"Chakra Petch";font-size:15px;font-weight:700;display:grid;place-items:center;padding:0;line-height:1.1;background:rgba(24,34,61,.92)}
 .act.on{background:var(--yel);color:#1a1300;border-color:var(--yel)}
 #bKill.on{background:var(--red);color:#fff;border-color:var(--red)}
@@ -238,14 +244,16 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
   <div class="bar"><div class="lbl"><span>Crew tasks</span><span id="progTxt">0%</span></div><div class="meter"><i id="progBar"></i></div></div>
   <div id="tasks"><h3 id="tasksH">Your tasks</h3><ul id="taskList"></ul></div>
  </div>
- <div class="hud" id="keysHint">Move: WASD / arrows · Use: E · Report: R · Kill: Q · Map: M</div>
+ <div class="hud" id="keysHint">Move: WASD / arrows · Use: E · Report: R · Kill: Q · Vent: V · Map: M</div>
  <div class="hud" id="stick" hidden><i></i></div>
  <div class="hud" id="hudBtns">
   <button class="act" id="bMap">MAP<small>M</small></button>
   <button class="act" id="bUse">USE<small>E</small></button>
   <button class="act" id="bReport">REPORT<small>R</small></button>
   <button class="act" id="bKill" hidden>KILL<small id="kcd">Q</small></button>
+  <button class="act" id="bVent" hidden>VENT<small>V</small></button>
  </div>
+ <div class="hud" id="ventNav" hidden><div class="note" style="color:#fff">In the vent. Pick where to pop out:</div><div class="row" id="ventBtns"></div></div>
  <div class="hud" id="toast" hidden></div>
  <div id="mini" hidden><canvas id="miniCv"></canvas></div>
 </section>
@@ -270,6 +278,8 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 </section>
 
 <!-- OVERLAYS -->
+<div id="killFx" hidden><canvas id="killCv" width="900" height="504"></canvas></div>
+<div id="killFlash"></div>
 <div class="overlay" id="qModal" hidden><div class="card" id="qcard">
  <div class="qhead"><h3 id="qTitle">Task</h3><button id="qClose" class="ghostbtn" aria-label="Close task">Close</button></div>
  <div id="qText"></div><div id="qOpts"></div><div id="qMsg"></div>
@@ -330,6 +340,27 @@ const PROPS=[
  {t:"planter",x:125,y:175,w:120,h:40},{t:"planter",x:275,y:175,w:120,h:40},{t:"planter",x:125,y:480,w:120,h:45},{t:"planterv",x:125,y:300,w:40,h:140},
  {t:"scope",x:1650,y:1560,r:38}].map(scR);
 const WINDOWS=[{x:2630,y:620,w:16,h:240},{x:1420,y:1660,w:300,h:16},{x:1100,y:134,w:400,h:16},{x:140,y:134,w:260,h:16},{x:84,y:200,w:16,h:300},{x:134,y:780,w:16,h:240},{x:1890,y:1460,w:200,h:16}].map(scR);
+/* vents: impostors only; a vent connects to the others in its network */
+const VENTS=[
+ {room:"Greenhouse",x:330,y:330,net:0},{room:"Engine",x:480,y:920,net:0},{room:"Reactor",x:200,y:1560,net:0},
+ {room:"Med Bay",x:720,y:520,net:1},{room:"Archives",x:680,y:1180,net:1},{room:"Storage",x:1300,y:1200,net:1},
+ {room:"Library",x:2170,y:280,net:2},{room:"Navigation",x:2420,y:600,net:2},{room:"Comms",x:1930,y:1150,net:2},
+ {room:"Cafeteria",x:1540,y:610,net:3},{room:"Observatory",x:1500,y:1600,net:3}].map(v=>({...v,x:sv(v.x),y:sv(v.y)}));
+const ventLinks=i=>VENTS.map((v,j)=>j).filter(j=>j!==i&&VENTS[j].net===VENTS[i].net);
+const VENT_FX={};const VENT_D=70;
+function drawVent(c,v,t,i){
+ const fx=VENT_FX[i],k=fx?Math.max(0,1-(t-fx)/600):0,lift=Math.sin(Math.min(1,(t-(fx||0))/600)*Math.PI)*k;
+ c.save();c.translate(v.x,v.y);
+ c.fillStyle="rgba(0,0,0,.45)";rr(c,-27,-17,54,34,6);c.fill();
+ c.fillStyle="#0b0f1c";rr(c,-24,-14,48,28,5);c.fill();
+ c.save();c.translate(0,-lift*14);c.rotate(-lift*.25);
+ c.fillStyle="#6b7699";rr(c,-24,-14,48,28,5);c.fill();c.strokeStyle="#2c3450";c.lineWidth=2;c.stroke();
+ c.fillStyle="#262d45";for(let s=-16;s<=16;s+=8)c.fillRect(s-2.5,-9,5,18);
+ c.fillStyle="rgba(255,255,255,.25)";c.fillRect(-22,-12,44,2);
+ c.restore();
+ if(lift>.05){c.fillStyle=`rgba(190,200,230,${.5*k})`;for(let n=0;n<6;n++){const a=n/6*6.28+t/200;c.beginPath();c.arc(Math.cos(a)*(24+18*(1-k)),Math.sin(a)*(10+8*(1-k)),3+3*(1-k),0,7);c.fill()}}
+ c.restore();
+}
 const ST=[
  ["Cafeteria","Empty garbage",1080,600],["Cafeteria","Download data",1540,210],
  ["Med Bay","Submit scan",700,330],["Med Bay","Inspect sample",780,560],
@@ -439,6 +470,7 @@ function drawMap(c,t,v){
   if(!inView(v,r.x,r.y,r.w,r.h))continue;
   floorPattern(c,r);
  }
+ VENTS.forEach((vt,i)=>{if(inView(v,vt.x-40,vt.y-40,80,80))drawVent(c,vt,t,i)});
  for(const p of PROPS){const b=p.r?{x:p.x-p.r*2,y:p.y-p.r*2,w:p.r*4,h:p.r*4}:p;if(inView(v,b.x-60,b.y-60,b.w+120,b.h+120))drawProp(c,p,t)}
  // emergency table
  shadowEll(c,BTN.x+8,BTN.y+14,TABLE_R+6,TABLE_R-8);
@@ -560,6 +592,57 @@ function drawOrb(c,x,y,col,dir,o={}){
  c.restore();
  if(o.name){c.save();c.font="600 14px Inter,sans-serif";c.textAlign="center";c.lineWidth=4;c.strokeStyle="rgba(5,8,18,.85)";const ny=y-R-(o.hat===1||o.hat===4||o.hat===8?40:30);c.strokeText(o.name,x,ny);c.fillStyle=o.nameCol||"#fff";c.fillText(o.name,x,ny);c.restore()}
 }
+const BODY_FX={};
+function drawBody(c,b,t){
+ const st0=BODY_FX[b[0]],e=st0?Math.min(1,(t-st0)/900):1;
+ if(e>=1){drawOrb(c,b[1],b[2],colOf(colIdx(b[0])),1,{dead:true,hat:hatOf(b[0])});return}
+ c.save();c.translate(b[1],b[2]);
+ // dust ring and little stars
+ c.fillStyle=`rgba(220,225,240,${.6*(1-e)})`;for(let n=0;n<10;n++){const a=n/10*6.28;const r=20+50*e;c.beginPath();c.arc(Math.cos(a)*r,Math.sin(a)*r*.5,6*(1-e)+2,0,7);c.fill()}
+ c.fillStyle=`rgba(255,197,61,${1-e})`;for(let n=0;n<5;n++){const a=n/5*6.28+e*3;const r=30+30*e;starShape(c,Math.cos(a)*r,Math.sin(a)*r*.6-20*e,6)}
+ const sq=e<.35?1-e*1.2:.58+.42*Math.min(1,(e-.35)/.3);c.scale(1/Math.max(.6,sq)*.9+.1,sq);
+ c.restore();
+ c.save();c.translate(b[1],b[2]);const sc=e<.3?1+.3*Math.sin(e/.3*Math.PI):1;c.scale(sc,2-sc);c.translate(-b[1],-b[2]);
+ drawOrb(c,b[1],b[2],colOf(colIdx(b[0])),1,{dead:true,hat:-1});c.restore();
+ const hat=hatOf(b[0]);if(hat>=0){c.save();const hx=b[1]+36*e,hy=b[2]+(R-4)-Math.sin(e*Math.PI)*70*(1-e*.3);c.translate(hx,hy);c.rotate(e*5);c.scale(.8,.8);drawHat(c,hat,1,t);c.restore()}
+}
+function starShape(c,x,y,r){c.beginPath();for(let k=0;k<10;k++){const a=k*Math.PI/5-Math.PI/2,rr=k%2?r*.45:r;c.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}c.closePath();c.fill()}
+let killAnim=null;
+function playKillFx(killer){
+ closeOverlays();killAnim={t0:performance.now(),killer,victim:P.pid};$("#killFx").hidden=false;
+}
+function drawKillFx(t){
+ if(!killAnim)return;const e=(t-killAnim.t0)/1000,cv=$("#killCv"),c=cv.getContext("2d");
+ if(e>3.4){killAnim=null;$("#killFx").hidden=true;toast(P.isImp?"You were eliminated.":"You were eliminated. Ghosts can still finish tasks!",4000);return}
+ const W=900,H=504,kc=colOf(colIdx(killAnim.killer)),vc=colOf(colIdx(killAnim.victim));
+ c.setTransform(1,0,0,1,0,0);
+ const flash=Math.max(0,1-e/.35);c.fillStyle="#0b1020";c.fillRect(0,0,W,H);
+ // backdrop: diagonal red band and speed lines
+ c.fillStyle="#2a0d16";c.beginPath();c.moveTo(0,H*.62);c.lineTo(W,H*.4);c.lineTo(W,H);c.lineTo(0,H);c.fill();
+ c.fillStyle="#ff4d5e";c.beginPath();c.moveTo(0,H*.62);c.lineTo(W,H*.4);c.lineTo(W,H*.43);c.lineTo(0,H*.65);c.fill();
+ const dash=Math.min(1,Math.max(0,(e-.35)/.4));
+ if(dash>0&&dash<1){c.strokeStyle="rgba(255,255,255,.35)";c.lineWidth=3;for(let n=0;n<14;n++){const y=150+n*18,x=120+((n*97)%200)+dash*200;c.beginPath();c.moveTo(x,y);c.lineTo(x-120,y);c.stroke()}}
+ // victim
+ const hit=e>=.75,vx=600,vy=300;
+ c.save();c.translate(vx,vy);
+ if(!hit){c.scale(4,4);drawOrb(c,0,0,vc,-1,{hat:-1,bob:Math.sin(e*20)*1});const hat=hatOf(killAnim.victim);if(hat>=0)drawHat(c,hat,-1,t)}
+ else{const s=Math.min(1,(e-.75)/.25);c.scale(4,4*(1-.35*s));drawOrb(c,0,4,vc,-1,{dead:true,hat:-1})}
+ c.restore();
+ // flying hat
+ const vh=hatOf(killAnim.victim);if(hit&&vh>=0){const s=Math.min(1,(e-.75)/1.1);c.save();c.translate(vx+170*s,vy-40-Math.sin(s*Math.PI)*170+70*s);c.rotate(s*9);c.scale(4,4);drawHat(c,vh,1,t);c.restore()}
+ // killer lunges in, bonks, steps back
+ const kx=e<.35?-120+(e/.35)*330:e<.75?210+dash*270:e<1.2?480-(e-.75)/.45*120:360;
+ c.save();c.translate(kx,300);c.scale(4,4);drawOrb(c,0,0,kc,1,{hat:hatOf(killAnim.killer),walk:e<.75});c.restore();
+ // impact
+ if(hit&&e<1.6){const s=(e-.75)/.85;c.save();c.translate(540,250);c.rotate(-.12);c.fillStyle=`rgba(255,197,61,${1-s})`;c.beginPath();for(let k=0;k<24;k++){const a=k/24*6.28,r=(k%2?60:120)*(0.6+s*.6);c.lineTo(Math.cos(a)*r,Math.sin(a)*r)}c.fill();
+  c.fillStyle=`rgba(255,255,255,${1-s})`;c.font="800 58px 'Chakra Petch',sans-serif";c.textAlign="center";c.fillText("BONK!",0,20);c.restore()}
+ if(hit){c.fillStyle="#ffc53d";for(let n=0;n<4;n++){const a=t/300+n*1.57;starShape(c,vx+Math.cos(a)*90,vy-40+Math.sin(a)*22,11)}}
+ // words
+ if(e>1.3){const a=Math.min(1,(e-1.3)/.4);c.globalAlpha=a;c.fillStyle="#fff";c.textAlign="center";c.font="700 46px 'Chakra Petch',sans-serif";c.fillText("You were eliminated",W/2,92);
+  c.font="600 24px Inter,sans-serif";c.fillStyle="#ffb3bc";c.fillText("by "+nameOf(killAnim.killer),W/2,132);c.globalAlpha=1}
+ if(flash>0){c.fillStyle=`rgba(255,77,94,${flash*.85})`;c.fillRect(0,0,W,H)}
+ if(e>2.9){c.fillStyle=`rgba(5,7,15,${(e-2.9)/.5})`;c.fillRect(0,0,W,H)}
+}
 function fitCanvas(cv){const d=Math.min(window.devicePixelRatio||1,2),w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}return{d,w,h}}
 
 /* ---------- attract scene on home ---------- */
@@ -596,12 +679,15 @@ const isTeacherEmail=e=>!!e&&typeof TEACHER_EMAILS!=="undefined"&&TEACHER_EMAILS
 function fbJoin(name){
  const code=name.replace(/^g-/,""),base=FB.db.ref("games/"+code),me=FB.uid;
  const peers=new Map(),hs=[],cs=[];let snap=Object.freeze([]),alive=true,mine={},myRef=null,myRole=null,pend={},timer=null,lastSent=0,conn=false,fireQ=false,lastSt={};
- const fire=()=>{snap=Object.freeze([...peers.values()]);if(fireQ)return;fireQ=true;setTimeout(()=>{fireQ=false;if(!alive)return;for(const h of hs)try{h({peers:snap,joined:[],left:[],updated:[]})}catch(e){console.error(e)}},16)};
+ const fire=()=>{snap=Object.freeze([...peers.values()]);if(fireQ)return;fireQ=true;queueMicrotask(()=>{fireQ=false;if(!alive)return;for(const h of hs)try{h({peers:snap,joined:[],left:[],updated:[]})}catch(e){console.error(e)}})};
  const dec=v=>{const r={},st={};let hasSt=false;if(v&&typeof v==="object")for(const k in v){let val;try{val=JSON.parse(v[k])}catch(e){continue}if(k.startsWith("st_")){st[k.slice(3)]=val;hasSt=true}else r[k]=val}if(hasSt)r.st=st;return Object.freeze(r)};
- const put=(key,uid,pres)=>{if(!pres){peers.delete(key)}else peers.set(key,Object.freeze({peer:key,by:null,isMe:uid===me,sameTab:uid===me,kind:"viewer",guest:false,presence:pres,updatedAt:Date.now()}));fire()};
- const meKey=()=>myRole==="host"?"h_"+me:me;
+ const put=(key,uid,pres)=>{if(!pres){peers.delete(key)}else peers.set(key,Object.freeze({peer:key,by:null,isMe:key===meKey(),sameTab:key===meKey(),kind:"viewer",guest:false,presence:pres,updatedAt:Date.now()}));fire()};
+ const tabKey=rid(10);
+ const meKey=()=>myRole==="host"?"h_"+me:me+"/"+tabKey;
  const pRef=base.child("players"),hRef=base.child("host");
- const onAdd=s=>{if(s.key===me&&myRole!=="host")return;put(s.key,s.key,dec(s.val()))},onRem=s=>{if(s.key===me&&myRole!=="host"&&alive)return;put(s.key,s.key,null)};
+ /* players/<sign-in id>/<tab id>: tabs that share one sign-in stay separate players */
+ const onAdd=s=>{const uid=s.key,v=s.val()||{};for(const k of[...peers.keys()])if(k.startsWith(uid+"/")&&!(k.slice(uid.length+1) in v)&&k!==meKey())peers.delete(k);for(const tk in v){const key=uid+"/"+tk;if(key===meKey())continue;put(key,uid,dec(v[tk]))}fire()},
+  onRem=s=>{const uid=s.key;for(const k of[...peers.keys()])if(k.startsWith(uid+"/")&&k!==meKey())peers.delete(k);fire()};
  const onHost=s=>{const v=s.val();for(const k of[...peers.keys()])if(k.startsWith("h_")&&k!==meKey())peers.delete(k);if(v&&v._u&&!(myRole==="host"&&v._u===me))put("h_"+v._u,v._u,dec(v));else fire()};
  pRef.on("child_added",onAdd);pRef.on("child_changed",onAdd);pRef.on("child_removed",onRem);hRef.on("value",onHost);
  const encAll=()=>{const o={};for(const k in mine){if(k==="st"&&mine.st&&typeof mine.st==="object"){for(const sk in mine.st)if(mine.st[sk]!==undefined)o["st_"+sk]=JSON.stringify(mine.st[sk])}else o[k]=JSON.stringify(mine[k])}if(myRole==="host")o._u=me;return o};
@@ -613,15 +699,16 @@ function fbJoin(name){
   emit:async()=>{},on:()=>()=>{},
   presence(patch){
    if(!alive)return Promise.reject({code:"invalid_argument"});
-   if(!myRef){myRole=patch.role==="host"?"host":"player";myRef=myRole==="host"?hRef:pRef.child(me);myRef.onDisconnect().remove()}
+   if(!myRef){myRole=patch.role==="host"?"host":"player";myRef=myRole==="host"?hRef:pRef.child(me).child(tabKey);myRef.onDisconnect().remove()}
    for(const k in patch){
     const v=patch[k];
     if(k==="st"&&v&&typeof v==="object"){const keys=new Set([...Object.keys(lastSt),...Object.keys(v)]);for(const sk of keys){const nv=v[sk]===undefined?undefined:JSON.stringify(v[sk]);if(nv!==lastSt[sk]){pend["st_"+sk]=nv===undefined?null:nv;if(nv===undefined)delete lastSt[sk];else lastSt[sk]=nv}}mine.st=JSON.parse(JSON.stringify(v));continue}
     if(v===null){delete mine[k];pend[k]=null}else{mine[k]=JSON.parse(JSON.stringify(v));pend[k]=JSON.stringify(v)}
    }
    put(meKey(),me,Object.freeze(JSON.parse(JSON.stringify(mine))));
-   const gap=myRole==="host"?150:125;
-   if(!timer)timer=setTimeout(flush,Math.max(0,gap-(Date.now()-lastSent)));
+   const urgent=myRole==="host"||"a" in patch||"v" in patch||"vt" in patch||"dn" in patch;
+   if(urgent){clearTimeout(timer);flush()}
+   else if(!timer)timer=setTimeout(flush,Math.max(0,125-(Date.now()-lastSent)));
    return Promise.resolve();
   },
   peers:()=>snap,
@@ -687,7 +774,9 @@ $("#joinForm").addEventListener("submit",async e=>{
  $("#joinBtn").disabled=false;
  store.set("ir-nick",name);
  P.code=code;P.name=name;P.col=myCol;P.hat=myHat;
- P.pid=store.get("ir-pid-"+code)||rid(8);store.set("ir-pid-"+code,P.pid);
+ let pid=store.get("ir-pid-"+code);
+ if(pid&&await pidInUse(pid))pid=null; /* a duplicated tab copies the saved id; give it its own */
+ P.pid=pid||rid(8);store.set("ir-pid-"+code,P.pid);
  S.mode="player";
  P.actN=Date.now();
  S.nr.presence({role:"player",pid:P.pid,nm:name,col:myCol,hat:myHat,x:P.x,y:P.y,d:1,g:null,dn:[],qr:0,qw:0,ms:[],a:{n:P.actN,t:"hi"},v:null}).catch(()=>{});
@@ -698,6 +787,8 @@ $("#joinForm").addEventListener("submit",async e=>{
 });
 $("#leaveBtn").onclick=async()=>{try{await S.nr?.leave()}catch(e){}S.nr=null;S.mode=null;P.st=null;P.gid=null;show("home")};
 
+let pidBc=null;try{pidBc=new BroadcastChannel("ir-pid");pidBc.onmessage=e=>{const d=e.data||{};if(d.q&&S.mode==="player"&&d.q===P.pid)pidBc.postMessage({a:d.q})}}catch(e){}
+function pidInUse(pid){if(!pidBc)return Promise.resolve(false);return new Promise(r=>{let done=false;const h=e=>{if(!done&&e.data&&e.data.a===pid){done=true;pidBc.removeEventListener("message",h);r(true)}};pidBc.addEventListener("message",h);pidBc.postMessage({q:pid});setTimeout(()=>{if(!done){done=true;pidBc.removeEventListener("message",h);r(false)}},300)})}
 function findHost(peers){let h=null;for(const p of peers){const pr=p.presence;if(pr&&pr.role==="host"&&pr.st&&(!h||p.peer<h.peer))h=p}return h}
 function playersFromPeers(){if(S.mode==="host")return H.players;const m=new Map();for(const p of P.peers){const pr=p.presence;if(pr&&pr.role==="player"&&typeof pr.pid==="string"){const ex=m.get(pr.pid);if(!ex||p.updatedAt>ex.updatedAt)m.set(pr.pid,p)}}return m}
 function nameOf(pid){const st=P.st||H.st;const n=st&&st.nm&&st.nm[pid];if(n)return n[0];const p=playersFromPeers().get(pid);return p?String(p.presence.nm||"Someone").slice(0,14):"Someone"}
@@ -719,6 +810,7 @@ function renderWait(){
 }
 
 function applyHost(st){
+ if(st&&st.ph!=="lobby"&&!(Array.isArray(st.roster)&&Array.isArray(st.imp)&&Array.isArray(st.dead)&&Array.isArray(st.bodies)&&st.cfg))return; /* ignore a half-arrived update */
  P.st=st;
  if(!st)return;
  if(st.set&&st.set!==P.setId)loadSet(st.set);
@@ -729,7 +821,12 @@ function applyHost(st){
  if(st.gid!==P.gid)newGame(st);
  P.isImp=st.imp.includes(P.pid);
  const alive=!st.dead.includes(P.pid);
- if(P.alive&&!alive&&st.ph==="play"){P.alive=false;toast(P.isImp?"You were eliminated.":"You were eliminated. Ghosts can still finish tasks!",4000)}
+ const firstLook=!P.bodySeen.size&&!P.bodiesChecked;P.bodiesChecked=true;
+ for(const b of st.bodies||[]){const key=st.gid+":"+b[0];if(P.bodySeen.has(key))continue;P.bodySeen.add(key);if(firstLook)continue;
+  BODY_FX[b[0]]=performance.now();
+  if(b[0]===P.pid&&st.ph==="play")playKillFx(b[3]);
+  if(b[3]===P.pid){P.x=b[1];P.y=b[2];S.nr.presence({x:P.x,y:P.y}).catch(()=>{});const f=$("#killFlash");f.style.transition="none";f.style.opacity="1";requestAnimationFrame(()=>{f.style.transition="opacity .6s";f.style.opacity="0"})}}
+ if(P.alive&&!alive&&st.ph==="play"){P.alive=false;if(P.vent>=0)exitVent();if(!st.bodies.some(b=>b[0]===P.pid))toast(P.isImp?"You were eliminated.":"You were eliminated. Ghosts can still finish tasks!",4000)}
  P.alive=alive;
  const mid=st.m?st.m.id:null;
  if(st.ph!==P.ph||mid!==P.mid){const prev=P.ph;P.ph=st.ph;P.mid=mid;onPhase(st,prev)}
@@ -737,20 +834,20 @@ function applyHost(st){
  updateHud();
 }
 function newGame(st){
- P.gid=st.gid;P.tasks=tasksFor(st.gid,P.pid,st.cfg.tasks);P.done=new Set();P.fake=new Set();P.qr=0;P.qw=0;P.ms=[];
- try{const sv=JSON.parse(store.get("ir-g-"+st.gid)||"null");if(sv){P.done=new Set(sv.dn||[]);P.fake=new Set(sv.fk||[]);P.qr=sv.qr|0;P.qw=sv.qw|0;P.ms=sv.ms||[]}}catch(e){}P.vote=null;P.alive=true;P.ph=null;P.mid=null;P.rp={};
+ P.bodiesChecked=false;P.gid=st.gid;P.tasks=tasksFor(st.gid,P.pid,st.cfg.tasks);P.done=new Set();P.fake=new Set();P.qr=0;P.qw=0;P.ms=[];
+ try{const sv=JSON.parse(store.get("ir-g-"+st.gid)||"null");if(sv){P.done=new Set(sv.dn||[]);P.fake=new Set(sv.fk||[]);P.qr=sv.qr|0;P.qw=sv.qw|0;P.ms=sv.ms||[]}}catch(e){}P.vote=null;P.alive=true;P.ph=null;P.mid=null;P.rp={};P.vent=-1;P.bodySeen=new Set();$("#ventNav").hidden=true;
  const i=st.roster.indexOf(P.pid),sp=spawn(i,st.roster.length);P.x=sp.x;P.y=sp.y;
- S.nr.presence({g:st.gid,dn:[...P.done],qr:P.qr,qw:P.qw,ms:P.ms,v:null,x:P.x,y:P.y}).catch(()=>{});
+ S.nr.presence({g:st.gid,dn:[...P.done],qr:P.qr,qw:P.qw,ms:P.ms,v:null,vt:-1,x:P.x,y:P.y}).catch(()=>{});
  show("game");resize();
 }
 function onPhase(st,prev){
  if(st.ph==="reveal"){closeOverlays();showReveal(st)}
  else if(st.ph==="play"){closeOverlays();if(prev==="eject"||prev==="meet")toast(P.isImp?"Back to work. Your kill button is recharging.":"Back to your tasks.",2500)}
- else if(st.ph==="meet"){closeOverlays();const i=st.roster.indexOf(P.pid),sp=spawn(i,st.roster.length);P.x=sp.x;P.y=sp.y;S.nr.presence({x:P.x,y:P.y}).catch(()=>{});P.vote=null;P.pick=null;$("#meet").hidden=false;renderMeeting()}
+ else if(st.ph==="meet"){closeOverlays();P.vent=-1;$("#ventNav").hidden=true;const i=st.roster.indexOf(P.pid),sp=spawn(i,st.roster.length);P.x=sp.x;P.y=sp.y;S.nr.presence({x:P.x,y:P.y,vt:-1}).catch(()=>{});P.vote=null;P.pick=null;$("#meet").hidden=false;renderMeeting()}
  else if(st.ph==="eject"){closeOverlays();showEject(st)}
  else if(st.ph==="end"){closeOverlays();showEnd(st)}
 }
-function closeOverlays(){$("#qModal").hidden=true;$("#meet").hidden=true;$("#banner").hidden=true;$("#mini").hidden=true;P.task=null}
+function closeOverlays(){$("#ventNav").hidden=true;$("#qModal").hidden=true;$("#meet").hidden=true;$("#banner").hidden=true;$("#mini").hidden=true;P.task=null}
 function bannerOrb(pid,dead,ghost){const cv=$("#bannerCv"),c=cv.getContext("2d");c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,320,320);if(!pid){cv.hidden=true;return}cv.hidden=false;c.setTransform(4,0,0,4,160,180);drawOrb(c,0,0,colOf(colIdx(pid)),1,{dead,ghost,hat:hatOf(pid)})}
 function setBanner(title,cls,text,extra){$("#bTitle").textContent=title;$("#bTitle").className=cls||"";$("#bText").textContent=text||"";const x=$("#bExtra");x.textContent="";if(extra)x.append(extra);$("#banner").hidden=false}
 function showReveal(st){
@@ -848,21 +945,27 @@ function toast(msg,ms){const t=$("#toast");t.textContent=msg;t.hidden=false;clea
 function saveProg(){store.set("ir-g-"+P.gid,JSON.stringify({dn:[...P.done],fk:[...P.fake],qr:P.qr,qw:P.qw,ms:P.ms}))}
 function act(t,p){P.actN=Math.max(Date.now(),P.actN+1);S.nr.presence({a:{n:P.actN,t,p:p||null}}).catch(()=>{})}
 function nearby(){
- const st=P.st,r={use:-1,body:null,btn:false,kill:null};if(!st||st.ph!=="play")return r;
+ const st=P.st,r={use:-1,body:null,btn:false,kill:null,vent:-1};if(!st||st.ph!=="play"||P.vent>=0)return r;
  let best=USE_D;
  const list=P.isImp?P.tasks:P.tasks;
  for(const si of list){const s=ST[si];const dn=P.isImp?P.fake.has(si):P.done.has(si);if(dn)continue;const d=Math.hypot(s.x-P.x,s.y-P.y);if(d<best){best=d;r.use=si}}
  if(!P.alive)return r;
  for(const b of st.bodies||[]){if(Math.hypot(b[1]-P.x,b[2]-P.y)<REP_D){r.body=b[0];break}}
  if(Math.hypot(BTN.x-P.x,BTN.y-P.y)<BTN_D&&(st.em[P.pid]||0)<st.cfg.em)r.btn=true;
- if(P.isImp){let kd=KILL_D;for(const [pid,p] of playersFromPeers()){if(pid===P.pid||!st.roster.includes(pid)||st.imp.includes(pid)||st.dead.includes(pid))continue;const d=Math.hypot(p.presence.x-P.x,p.presence.y-P.y);if(d<kd){kd=d;r.kill=pid}}}
+ if(P.isImp){let vd=VENT_D;VENTS.forEach((v,i)=>{const d=Math.hypot(v.x-P.x,v.y-P.y);if(d<vd){vd=d;r.vent=i}})}
+ if(P.isImp){let kd=KILL_D;for(const [pid,p] of playersFromPeers()){if(pid===P.pid||!st.roster.includes(pid)||st.imp.includes(pid)||st.dead.includes(pid)||p.presence.vt>=0)continue;const d=Math.hypot(p.presence.x-P.x,p.presence.y-P.y);if(d<kd){kd=d;r.kill=pid}}}
  return r;
 }
-let NB={use:-1,body:null,btn:false,kill:null};
-function doUse(){if(P.task!=null||$("#qModal").hidden===false)return;if(NB.use>=0)openTask(NB.use);else if(NB.btn)act("e")}
+let NB={use:-1,body:null,btn:false,kill:null,vent:-1};
+function enterVent(i){if(!P.isImp||!P.alive||P.vent>=0)return;const v=VENTS[i];P.vent=i;P.x=v.x;P.y=v.y;VENT_FX[i]=performance.now();$("#mini").hidden=true;S.nr.presence({x:P.x,y:P.y,vt:i}).catch(()=>{});renderVentNav()}
+function moveVent(j){if(P.vent<0)return;VENT_FX[P.vent]=performance.now();const v=VENTS[j];P.vent=j;P.x=v.x;P.y=v.y;S.nr.presence({x:P.x,y:P.y,vt:j}).catch(()=>{});renderVentNav()}
+function exitVent(){if(P.vent<0)return;VENT_FX[P.vent]=performance.now();P.vent=-1;$("#ventNav").hidden=true;S.nr.presence({vt:-1}).catch(()=>{})}
+function renderVentNav(){const box=$("#ventBtns");box.textContent="";for(const j of ventLinks(P.vent)){const b=document.createElement("button");b.textContent="→ "+VENTS[j].room;b.onclick=()=>moveVent(j);box.append(b)}const x=document.createElement("button");x.className="go";x.textContent="Climb out (V)";x.onclick=exitVent;box.append(x);$("#ventNav").hidden=false}
+function doVent(){if(P.vent>=0)exitVent();else if(NB.vent>=0)enterVent(NB.vent)}
+function doUse(){if(P.task!=null||$("#qModal").hidden===false||P.vent>=0)return;if(NB.use>=0)openTask(NB.use);else if(NB.btn)act("e")}
 function doReport(){if(NB.body)act("r",NB.body)}
-function doKill(){const st=P.st;if(NB.kill&&st&&st.kc&&st.kc[P.pid]===0)act("k",NB.kill)}
-$("#bUse").onclick=doUse;$("#bReport").onclick=doReport;$("#bKill").onclick=doKill;
+function doKill(){const st=P.st;if(P.vent<0&&NB.kill&&st&&st.kc&&st.kc[P.pid]===0){act("k",NB.kill);const f=$("#killFlash");f.style.transition="none";f.style.opacity="1";requestAnimationFrame(()=>{f.style.transition="opacity .6s";f.style.opacity="0"})}}
+$("#bVent").onclick=doVent;$("#bUse").onclick=doUse;$("#bReport").onclick=doReport;$("#bKill").onclick=doKill;
 $("#bMap").onclick=()=>{$("#mini").hidden=!$("#mini").hidden};$("#mini").onclick=()=>$("#mini").hidden=true;
 $("#tasks").onclick=()=>$("#tasks").classList.toggle("open");
 addEventListener("keydown",e=>{
@@ -872,7 +975,8 @@ addEventListener("keydown",e=>{
  const k=e.key.toLowerCase();
  if(k==="escape"){$("#qModal").hidden=true;P.task=null;$("#mini").hidden=true}
  if(!$("#qModal").hidden||!$("#meet").hidden)return;
- if(k==="e"||k===" ")doUse();else if(k==="r")doReport();else if(k==="q")doKill();else if(k==="m")$("#mini").hidden=!$("#mini").hidden;
+ if(k==="e"||k===" ")doUse();else if(k==="r")doReport();else if(k==="q")doKill();else if(k==="m")$("#mini").hidden=!$("#mini").hidden;else if(k==="v")doVent();
+ if(P.vent>=0&&(k==="arrowleft"||k==="arrowright"||k==="a"||k==="d")){const l=ventLinks(P.vent);if(l.length)moveVent(k==="arrowleft"||k==="a"?l[0]:l[l.length-1])}
  if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k))e.preventDefault();
 });
 addEventListener("keyup",e=>{keys[e.key.toLowerCase()]=false});
@@ -887,7 +991,7 @@ addEventListener("blur",()=>{for(const k in keys)keys[k]=false});
  st.addEventListener("pointerup",up);st.addEventListener("pointercancel",up);
 }
 function updateMove(dt){
- const st=P.st;if(!st||st.ph!=="play"||!$("#qModal").hidden||!$("#mini").hidden)return;
+ const st=P.st;if(!st||st.ph!=="play"||!$("#qModal").hidden||!$("#mini").hidden||P.vent>=0)return;
  let vx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+stickV.x,vy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+stickV.y;
  const L=Math.hypot(vx,vy);if(L<.1)return;if(L>1){vx/=L;vy/=L}
  const nx=P.x+vx*SPEED*dt,ny=P.y+vy*SPEED*dt;let moved=false;
@@ -907,16 +1011,22 @@ function render(t,dt){
  const mine=new Set(P.tasks);
  ST.forEach((stn,i)=>drawStation(c,stn,mine.has(i)?((P.isImp?P.fake:P.done).has(i)?2:1):0,t));
  const vis=P.alive?(P.isImp?VIS_IMP:VIS):1e9;
- for(const b of st.bodies||[])if(Math.hypot(b[1]-P.x,b[2]-P.y)<vis+40)drawOrb(c,b[1],b[2],colOf(colIdx(b[0])),1,{dead:true,hat:hatOf(b[0])});
+ for(const b of st.bodies||[])if(Math.hypot(b[1]-P.x,b[2]-P.y)<vis+40)drawBody(c,b,t);
  const k=1-Math.exp(-dt*14);
  for(const [pid,p] of playersFromPeers()){
   if(pid===P.pid||!st.roster.includes(pid))continue;const pr=p.presence;if(typeof pr.x!=="number")continue;
-  const rp=P.rp[pid]||(P.rp[pid]={x:pr.x,y:pr.y,mv:0});if(Math.abs(pr.x-rp.x)+Math.abs(pr.y-rp.y)>1.5)rp.mv=t;rp.x+=(pr.x-rp.x)*k;rp.y+=(pr.y-rp.y)*k;
+  const rp=P.rp[pid]||(P.rp[pid]={x:pr.x,y:pr.y,mv:0,vt:-1});
+  const pv=typeof pr.vt==="number"?pr.vt:-1;if(pv!==rp.vt){if(pv>=0&&VENTS[pv])VENT_FX[pv]=t;if(rp.vt>=0&&VENTS[rp.vt])VENT_FX[rp.vt]=t;rp.vt=pv;if(pv<0){rp.x=pr.x;rp.y=pr.y}}
+  if(pv>=0){rp.x=pr.x;rp.y=pr.y;continue}if(Math.abs(pr.x-rp.x)+Math.abs(pr.y-rp.y)>1.5)rp.mv=t;rp.x+=(pr.x-rp.x)*k;rp.y+=(pr.y-rp.y)*k;
   const dead=st.dead.includes(pid);if(dead&&P.alive)continue;
   if(Math.hypot(rp.x-P.x,rp.y-P.y)>vis+20)continue;
   drawOrb(c,rp.x,rp.y,colOf(pr.col|0),pr.d===-1?-1:1,{ghost:dead,walk:t-rp.mv<120,hat:typeof pr.hat==="number"?pr.hat|0:-1,name:String(pr.nm||"").slice(0,14),nameCol:P.isImp&&st.imp.includes(pid)?"#ff4d5e":"#fff"});
  }
- drawOrb(c,P.x,P.y,colOf(P.col),P.dir,{ghost:!P.alive,walk:t-(P.mvT||0)<80,hat:P.hat,name:P.name,nameCol:P.isImp?"#ff4d5e":"#ffc53d"});
+ if(P.vent>=0){const v=VENTS[P.vent];c.save();c.strokeStyle="rgba(255,77,94,.9)";c.lineWidth=4;c.setLineDash([10,8]);c.beginPath();c.arc(v.x,v.y,40,t/400,t/400+6.28);c.stroke();c.setLineDash([]);
+  for(const j of ventLinks(P.vent)){const w=VENTS[j],a=Math.atan2(w.y-v.y,w.x-v.x);c.save();c.translate(v.x+Math.cos(a)*78,v.y+Math.sin(a)*78);c.rotate(a);c.fillStyle="#ff4d5e";c.beginPath();c.moveTo(16,0);c.lineTo(-10,-12);c.lineTo(-10,12);c.fill();c.restore();
+   c.font="700 15px Inter,sans-serif";c.textAlign="center";c.lineWidth=4;c.strokeStyle="rgba(5,8,18,.9)";const lx=v.x+Math.cos(a)*112,ly=v.y+Math.sin(a)*112+5;c.strokeText(w.room,lx,ly);c.fillStyle="#fff";c.fillText(w.room,lx,ly)}
+  c.restore()}
+ else drawOrb(c,P.x,P.y,colOf(P.col),P.dir,{ghost:!P.alive,walk:t-(P.mvT||0)<80,hat:P.hat,name:P.name,nameCol:P.isImp?"#ff4d5e":"#ffc53d"});
  if(P.alive){
   c.setTransform(1,0,0,1,0,0);const cx=cv.width/2,cy=cv.height/2,rv=vis*s;
   const g=c.createRadialGradient(cx,cy,rv*.7,cx,cy,rv);g.addColorStop(0,"rgba(3,5,12,0)");g.addColorStop(1,"rgba(3,5,12,.93)");c.fillStyle=g;c.fillRect(0,0,cv.width,cv.height);
@@ -929,6 +1039,7 @@ function renderMini(t){
  const mc=$("#miniCv");if($("#mini").hidden)return;const {d}=fitCanvas(mc),c=mc.getContext("2d"),s=mc.width/WW;
  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,mc.width,mc.height);c.setTransform(s,0,0,s,0,0);drawMap(c,t);
  P.tasks.forEach(si=>drawStation(c,ST[si],(P.isImp?P.fake:P.done).has(si)?2:1,t));
+ if(P.isImp){c.strokeStyle="rgba(255,77,94,.85)";c.lineWidth=5;VENTS.forEach((v,i)=>{c.beginPath();c.arc(v.x,v.y,34,0,7);c.stroke()})}
  c.fillStyle="#ffc53d";c.strokeStyle="#000";c.lineWidth=6;c.beginPath();c.arc(P.x,P.y,26,0,7);c.fill();c.stroke();
  c.font="700 40px 'Chakra Petch'";c.textAlign="center";c.fillStyle="#fff";c.fillText("You",P.x,P.y-40);
 }
@@ -939,20 +1050,20 @@ function updateHud(){
  $("#tasksH").textContent=P.isImp?"Fake tasks":"Your tasks";
  const ul=$("#taskList"),key=P.tasks.join()+"|"+[...(P.isImp?P.fake:P.done)].join();
  if(ul.dataset.k!==key){ul.dataset.k=key;ul.textContent="";for(const si of P.tasks){const li=document.createElement("li");li.textContent=ST[si].room+": "+ST[si].name;if((P.isImp?P.fake:P.done).has(si))li.className="done";ul.append(li)}}
- $("#bKill").hidden=!P.isImp||!P.alive;$("#bReport").hidden=!P.alive;
+ $("#bKill").hidden=!P.isImp||!P.alive;$("#bReport").hidden=!P.alive;$("#bVent").hidden=!P.isImp||!P.alive;
 }
 function hudButtons(){
  const st=P.st;NB=nearby();
  $("#bUse").classList.toggle("on",NB.use>=0||NB.btn);$("#bUse").firstChild.textContent=NB.use<0&&NB.btn?"MEETING":"USE";
  $("#bReport").classList.toggle("on",!!NB.body);
- const kc=st&&st.kc?st.kc[P.pid]:null;$("#bKill").classList.toggle("on",!!NB.kill&&kc===0);$("#kcd").textContent=kc>0?kc+"s":"Q";
+ const kc=st&&st.kc?st.kc[P.pid]:null;$("#bKill").classList.toggle("on",!!NB.kill&&kc===0);$("#bVent").classList.toggle("on",NB.vent>=0||P.vent>=0);$("#bVent").firstChild.textContent=P.vent>=0?"EXIT":"VENT";$("#kcd").textContent=kc>0?kc+"s":"Q";
 }
 let last=performance.now();
 function frame(t){
  const dt=Math.min(.05,(t-last)/1000);last=t;
  try{
   if(screen==="home")drawScene(t);
-  if(screen==="game"){updateMove(dt);render(t,dt);renderMini(t);hudButtons()}
+  if(screen==="game"){updateMove(dt);render(t,dt);renderMini(t);hudButtons();drawKillFx(t)}
   if(screen==="hostv")renderSpec(t);
  }catch(e){console.error(e)}
  requestAnimationFrame(frame);
@@ -973,18 +1084,23 @@ $("#hostBtn").onclick=async()=>{
   S.mode="host";$("#hCode").textContent=code;
   H.st={ph:"lobby",set:H.setId,tt:"",cfg:{...H.cfg}};
   subscribeSets();publish();
-  S.nr.onPeers(()=>{},e=>{$("#hConn").textContent="Disconnected ("+e.code+")"});
+  S.nr.onPeers(()=>{if(H.st&&H.st.ph==="play"&&Date.now()-(H.lastFast||0)>25){H.lastFast=Date.now();hostTick(true)}},e=>{$("#hConn").textContent="Disconnected ("+e.code+")"});
   S.nr.onConnection(c=>{$("#hConn").textContent=c?"":"Reconnecting…"});
-  H.timer=setInterval(hostTick,200);
+  H.timer=startTicker(()=>hostTick(),200);
   show("hostv");renderHost(true);
  }catch(e){err.textContent="Couldn't open a game room ("+(e.code||"error")+")."}
  $("#hostBtn").disabled=false;
 };
 $("#hBack").onclick=async()=>{if(H.st&&H.st.ph!=="lobby"&&H.st.ph!=="end"&&!$("#hBack").dataset.sure){$("#hBack").dataset.sure=1;$("#hBack").textContent="Click again to end the game";setTimeout(()=>{delete $("#hBack").dataset.sure;$("#hBack").textContent="Close game"},3000);return}
- clearInterval(H.timer);try{await S.nr.leave()}catch(e){}S.nr=null;S.mode=null;H.st=null;H.pub="";show("home")};
+ H.timer&&H.timer.stop();try{await S.nr.leave()}catch(e){}S.nr=null;S.mode=null;H.st=null;H.pub="";show("home")};
 function publish(){let st=H.st,s=JSON.stringify(st);if(s.length>3900){st={...st,nm:undefined};s=JSON.stringify(st)}if(s!==H.pub){H.pub=s;S.nr.presence({role:"host",st:JSON.parse(s)}).catch(e=>console.warn("presence",e))}}
 const alive=id=>!H.st.dead.includes(id);
-function hostTick(){
+/* a worker's timer keeps running at full speed even when the host tab is in the background */
+function startTicker(fn,ms){
+ try{const src="setInterval(()=>postMessage(0),"+ms+")";const w=new Worker(URL.createObjectURL(new Blob([src],{type:"text/javascript"})));w.onmessage=()=>fn();return{stop:()=>w.terminate()}}
+ catch(e){const id=setInterval(fn,ms);return{stop:()=>clearInterval(id)}}
+}
+function hostTick(fast){
  if(!S.nr||!H.st)return;
  const now=Date.now(),st=H.st,pl=new Map();
  for(const p of S.nr.peers()){const pr=p.presence;if(pr&&pr.role==="player"&&typeof pr.pid==="string"&&/^[a-z0-9]{4,12}$/.test(pr.pid)){const ex=pl.get(pr.pid);if(!ex||p.updatedAt>ex.updatedAt)pl.set(pr.pid,p)}}
@@ -1011,13 +1127,13 @@ function hostTick(){
   if(now>=H.deadline||(voters.length&&vd.length>=voters.length)||H.forceEnd){H.forceEnd=false;tally(counts,now)}
  }
  if(st.ph==="eject"&&now>=H.deadline){if(!checkWin(true)){st.ph="play";st.bodies=[];st.imp.forEach(i=>H.killT[i]=now)}}
- publish();renderHost();
+ publish();if(!fast)renderHost();
 }
 function handleAct(pid,pr,a,now){
  const st=H.st;if(!alive(pid))return;
  if(a.t==="k"){const tg=a.p;if(!st.imp.includes(pid)||!st.roster.includes(tg)||st.imp.includes(tg)||!alive(tg))return;const tp=H.players.get(tg)?.presence;if(!tp)return;
-  if(Math.hypot(pr.x-tp.x,pr.y-tp.y)>KILL_D+70)return;if(now-(H.killT[pid]||0)<st.cfg.cd*1000-1500)return;
-  st.dead.push(tg);st.bodies.push([tg,Math.round(tp.x),Math.round(tp.y)]);H.killT[pid]=now;checkWin()}
+  if(Math.hypot(pr.x-tp.x,pr.y-tp.y)>KILL_D+70||pr.vt>=0||tp.vt>=0)return;if(now-(H.killT[pid]||0)<st.cfg.cd*1000-1500)return;
+  st.dead.push(tg);st.bodies.push([tg,Math.round(tp.x),Math.round(tp.y),pid]);H.killT[pid]=now;checkWin()}
  else if(a.t==="r"){const b=(st.bodies||[]).find(b=>b[0]===a.p);if(!b||Math.hypot(pr.x-b[1],pr.y-b[2])>REP_D+90)return;startMeeting(pid,a.p,now)}
  else if(a.t==="e"){if((st.em[pid]||0)>=st.cfg.em||Math.hypot(pr.x-BTN.x,pr.y-BTN.y)>BTN_D+90)return;st.em[pid]=(st.em[pid]||0)+1;startMeeting(pid,null,now)}
 }
@@ -1135,11 +1251,11 @@ function renderHost(force){
 function renderSpec(t){
  const cvs=$("#specCv");if(!cvs||!H.showMap||!H.st||!H.st.roster)return;const {d}=fitCanvas(cvs),c=cvs.getContext("2d"),s=cvs.width/WW,st=H.st;
  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cvs.width,cvs.height);c.setTransform(s,0,0,s,0,0);drawMap(c,t);ST.forEach(x=>drawStation(c,x,0,t));
- for(const b of st.bodies||[])drawOrb(c,b[1],b[2],colOf(colIdx(b[0])),1,{dead:true,hat:hatOf(b[0])});
- for(const id of st.roster){const pr=H.players.get(id)?.presence;if(!pr||typeof pr.x!=="number")continue;c.save();c.translate(pr.x,pr.y);c.scale(1.8,1.8);drawOrb(c,0,0,colOf(pr.col|0),pr.d===-1?-1:1,{ghost:!alive(id),hat:typeof pr.hat==="number"?pr.hat|0:-1,name:String(pr.nm||"").slice(0,14),nameCol:H.showRoles&&st.imp.includes(id)?"#ff4d5e":"#fff"});c.restore()}
+ for(const b of st.bodies||[])drawBody(c,b,t);
+ for(const id of st.roster){const pr=H.players.get(id)?.presence;if(!pr||typeof pr.x!=="number")continue;c.save();if(pr.vt>=0)c.globalAlpha=.35;c.translate(pr.x,pr.y);c.scale(1.8,1.8);drawOrb(c,0,0,colOf(pr.col|0),pr.d===-1?-1:1,{ghost:!alive(id),hat:typeof pr.hat==="number"?pr.hat|0:-1,name:String(pr.nm||"").slice(0,14),nameCol:H.showRoles&&st.imp.includes(id)?"#ff4d5e":"#fff"});c.restore()}
 }
 
-if(window.__IR_TEST)window.__ir={HATS,drawOrb,colOf,walkable,spawn,USE_D,P,H,S,ST,act,openTask,castVote,startGame,newRound};
+if(window.__IR_TEST)window.__ir={VENTS,HATS,drawOrb,colOf,walkable,spawn,USE_D,P,H,S,ST,act,openTask,castVote,startGame,newRound};
 /* ================= QUESTION BANK ================= */
 const SAMPLE_QS=[{"a": ["Legislative", "Executive", "Judicial"], "c": 0, "q": "Which branch of government makes the laws?"}, {"a": ["Judicial", "Legislative", "Executive"], "c": 0, "q": "Which branch interprets the laws?"}, {"a": ["The Bill of Rights", "The Articles of Confederation", "The Federalist Papers", "The Preamble"], "c": 0, "q": "The first ten amendments to the Constitution are called what?"}, {"a": ["2", "1", "It depends on population", "4"], "c": 0, "q": "How many U.S. senators does each state have?"}, {"a": ["2 years", "4 years", "6 years", "Life"], "c": 0, "q": "How long is a term for a member of the House of Representatives?"}, {"a": ["6 years", "2 years", "4 years", "8 years"], "c": 0, "q": "How long is a U.S. senator's term?"}, {"a": ["First Amendment", "Second Amendment", "Fifth Amendment", "Tenth Amendment"], "c": 0, "q": "Which amendment protects freedom of speech and religion?"}, {"a": ["Checks and balances", "Federalism", "Popular sovereignty", "Judicial review"], "c": 0, "q": "The power of each branch to limit the other branches is called…"}, {"a": ["Federalism", "Separation of powers", "Republicanism", "Checks and balances"], "c": 0, "q": "Sharing power between the national and state governments is called…"}, {"a": ["Marbury v. Madison", "Brown v. Board of Education", "Miranda v. Arizona", "Plessy v. Ferguson"], "c": 0, "q": "Which case established the Supreme Court's power of judicial review?"}, {"a": ["The President", "The Speaker of the House", "The Secretary of Defense", "The Chief Justice"], "c": 0, "q": "Who is commander in chief of the military?"}, {"a": ["Pass the bill again with a two-thirds vote in both houses", "Ask the Supreme Court to approve it", "Pass it again with a simple majority", "Nothing; a veto is final"], "c": 0, "q": "What can Congress do to override a presidential veto?"}, {"a": ["Popular sovereignty", "Limited government", "Federalism", "Due process"], "c": 0, "q": "The opening words \"We the People\" show which principle?"}, {"a": ["9", "7", "11", "12"], "c": 0, "q": "How many justices sit on the U.S. Supreme Court?"}, {"a": ["The Articles of Confederation", "The Declaration of Independence", "The Magna Carta", "The Mayflower Compact"], "c": 0, "q": "Which document did the Constitution replace?"}, {"a": ["270", "218", "300", "538"], "c": 0, "q": "How many votes in the Electoral College does a candidate need to win the presidency?"}, {"a": ["The states or the people", "The President", "Congress", "The Supreme Court"], "c": 0, "q": "The Tenth Amendment reserves powers not given to the federal government to…"}, {"a": ["True", "False"], "c": 0, "q": "True or false: The Vice President is the President of the Senate."}, {"a": ["26th", "19th", "15th", "24th"], "c": 0, "q": "Which amendment lowered the voting age to 18?"}, {"a": ["The Speaker of the House", "The Vice President", "The Senate Majority Leader", "The President pro tempore"], "c": 0, "q": "Who leads the House of Representatives?"}];
 const B={cur:null,draft:null,dirty:false,unsub:null,loaded:false};
