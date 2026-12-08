@@ -31,6 +31,7 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:#0
 textarea{resize:vertical;min-height:70px}
 label{font-size:14px;color:var(--dim);display:block;margin-bottom:6px}
 .screen{min-height:100%}
+#ver{position:fixed;z-index:40;top:calc(env(safe-area-inset-top,0px) + 4px);left:max(8px,env(safe-area-inset-left,0px));font:600 11px/1.4 Inter,sans-serif;color:#7f8bab;background:rgba(11,16,32,.7);border-radius:6px;padding:1px 6px;pointer-events:none}
 .pad{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
 .err{color:var(--red);font-size:14px;min-height:20px;margin:8px 0 0}
 .note{color:var(--dim);font-size:14px}
@@ -238,6 +239,7 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 </head>
 <body>
 
+<div id="ver" aria-label="Game version"></div>
 <!-- HOME -->
 <section id="home" class="screen">
  <div id="scene"><canvas id="sceneCv"></canvas>
@@ -354,6 +356,7 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 <script src="config.js"></script>
 <script>
 {
+const APP_VERSION="1.13",APP_BUILT="Dec 8, 2026";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -822,7 +825,8 @@ function drawScene(t){
 /* ---------- app state ---------- */
 const S={room:null,user:null,db:null,canEdit:false,nr:null,mode:null,booted:false};
 let screen="home";
-function show(id){for(const s of["home","wait","game","hostv","bank","monv"])$("#"+s).hidden=s!==id;screen=id;document.documentElement.style.overflow=id==="game"?"hidden":""}
+function show(id){for(const s of["home","wait","game","hostv","bank","monv"])$("#"+s).hidden=s!==id;$("#ver").hidden=id==="game";screen=id;document.documentElement.style.overflow=id==="game"?"hidden":""}
+$("#ver").textContent="v"+APP_VERSION+" · "+APP_BUILT;
 let myCol=0;{const sv=parseInt(store.get("ir-col"));if(sv>=0&&sv<12)myCol=sv;const n=store.get("ir-nick");if(n)$("#nick").value=n}
 let myHat=(()=>{const v=parseInt(store.get("ir-hat"));return v>=0&&v<HATS.length?v:Math.floor(Math.random()*HATS.length)})();
 const hatBox=$("#hats");
