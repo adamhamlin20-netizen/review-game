@@ -367,7 +367,7 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 <script src="config.js"></script>
 <script>
 {
-const APP_VERSION="1.25",APP_BUILT="Dec 8, 2026";
+const APP_VERSION="1.27",APP_BUILT="Dec 8, 2026";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -436,7 +436,7 @@ const DOORS=[["Cafeteria","v",1000,400,80],["Med Bay","v",830,400,80],["Cafeteri
  ["Storage","h",1320,1120,80],["Reactor","v",610,1420,80],["Engine","v",570,1000,80],["Archives","v",640,1000,80],["Med Bay","v",500,380,80],["Greenhouse","v",440,380,80],
  ["Storage","h",1320,1400,80],["Observatory","h",1420,1400,80]].map(([room,o,a,b,len])=>{a=sv(a);b=sv(b);len=sv(len);
   return o==="v"?{room,o,x:a,y:b,len,cx:a,cy:b+len/2,seg:[a,b-10,a,b+len+10]}:{room,o,x:b,y:a,len,cx:b+len/2,cy:a,seg:[b-10,a,b+len+10,a]}});
-const DOOR_T=12,DOOR_CD=75000;
+const DOOR_T=12,DOOR_CD=75000,DOOR_OPEN_MS=25000; /* sealed doors open by themselves after this long (paused during meetings) */
 let DOOR_SHUT=[];const DOOR_O=DOORS.map(()=>1);let DOOR_LT=0;
 function setDoors(st){DOOR_SHUT=st&&(st.ph==="play")&&Array.isArray(st.dr)?st.dr:[]}
 function doorAt(i,x,y,pad){const d=DOORS[i];return d.o==="v"?(Math.abs(x-d.x)<DOOR_T/2+pad&&y>d.y-2&&y<d.y+d.len+2):(Math.abs(y-d.y)<DOOR_T/2+pad&&x>d.x-2&&x<d.x+d.len+2)}
@@ -736,74 +736,74 @@ function drawHat(c,h,dir,t){
  }
  c.restore();
 }
+/* ---------- characters: Pocket Bots ---------- */
+/* the bot's box body, screen face and vent slot; face: "eyes" | "blink" | "x" | "static".
+   Solid bodies are drawn once into a sprite and reused every frame (30 bots in one room stays fast). */
+const BOT_SPR=new Map(),BOT_K=4;
+function botSprite(col,dir,face){
+ const key=col+"|"+dir+"|"+face;let cv=BOT_SPR.get(key);if(cv)return cv;
+ cv=document.createElement("canvas");cv.width=cv.height=44*BOT_K;const c=cv.getContext("2d");c.scale(BOT_K,BOT_K);c.translate(22,22);
+ botBodyRaw(c,col,dir,face,0,0,false);BOT_SPR.set(key,cv);return cv;
+}
+function botBody(c,col,dir,face,t,seed,ghost){
+ if(ghost||face==="static"){botBodyRaw(c,col,dir,face,t,seed,ghost);return}
+ c.drawImage(botSprite(col,dir,face),-22,-22,44,44);
+ c.fillStyle=((t/700+seed)%2<1)?"#3ddc84":"#1f6b45";c.beginPath();c.arc(-dir*11.5,12.6,1.7,0,7);c.fill();
+}
+function botBodyRaw(c,col,dir,face,t,seed,ghost){
+ const dk=shade(col,-.38),lt=shade(col,.14),W2=17,top=-R,bot=R-2;
+ c.beginPath();
+ if(ghost){c.moveTo(-W2,top+8);c.quadraticCurveTo(-W2,top,-W2+8,top);c.lineTo(W2-8,top);c.quadraticCurveTo(W2,top,W2,top+8);
+  for(let i=0;i<=6;i++){c.lineTo(W2-i*(2*W2/6),R*.68+(i%2?5:0)+Math.sin(t/200+i)*1.5)}c.closePath()}
+ else{c.moveTo(-W2+8,top);c.arcTo(W2,top,W2,bot,8);c.arcTo(W2,bot,-W2,bot,8);c.arcTo(-W2,bot,-W2,top,8);c.arcTo(-W2,top,W2,top,8);c.closePath()}
+ const g=c.createLinearGradient(-W2,0,W2,0);g.addColorStop(0,lt);g.addColorStop(.55,col);g.addColorStop(1,dk);c.fillStyle=g;c.fill();
+ c.strokeStyle="rgba(5,8,18,.8)";c.lineWidth=1.6;c.stroke();
+ c.fillStyle="rgba(255,255,255,.18)";rr(c,-13,top+2.5,13,3,1.5);c.fill();
+ // screen
+ const sx=dir*1.5;
+ c.fillStyle=ghost?"rgba(12,22,38,.75)":"#0c1626";rr(c,sx-12,-12.5,24,17,5);c.fill();c.strokeStyle="rgba(0,0,0,.45)";c.lineWidth=1;c.stroke();
+ c.fillStyle="rgba(126,240,255,.08)";rr(c,sx-11,-11.5,22,6,3);c.fill();
+ const ex1=sx+dir*1.3-5.2,ex2=sx+dir*1.3+5.2;c.lineCap="round";
+ if(face==="x"){c.strokeStyle="#ff5a6a";c.lineWidth=2;for(const ex of[ex1,ex2]){c.beginPath();c.moveTo(ex-2.4,-8.5);c.lineTo(ex+2.4,-3.5);c.moveTo(ex+2.4,-8.5);c.lineTo(ex-2.4,-3.5);c.stroke()}}
+ else if(face==="static"){c.strokeStyle="rgba(126,240,255,.55)";c.lineWidth=1;for(let k=0;k<4;k++){const yy=-9.5+k*3.5,off=Math.sin(t/90+k*2.1+seed)*3;c.beginPath();c.moveTo(sx-10+Math.max(0,off),yy);c.lineTo(sx+10-Math.max(0,-off),yy);c.stroke()}}
+ else if(face==="blink"){c.strokeStyle="#7ef0ff";c.lineWidth=2;c.beginPath();c.moveTo(ex1-2.2,-5.5);c.lineTo(ex1+2.2,-5.5);c.moveTo(ex2-2.2,-5.5);c.lineTo(ex2+2.2,-5.5);c.stroke()}
+ else{c.fillStyle="#7ef0ff";rr(c,ex1-2.2,-9.5,4.4,7,2);c.fill();rr(c,ex2-2.2,-9.5,4.4,7,2);c.fill();
+  c.strokeStyle="#7ef0ff";c.lineWidth=1.4;c.beginPath();c.moveTo(sx+dir-2.6,.6);c.quadraticCurveTo(sx+dir,2.4,sx+dir+2.6,.6);c.stroke()}
+ if(!ghost){c.fillStyle="rgba(0,0,0,.28)";rr(c,-10,8,20,3.2,1.6);c.fill()}
+}
 function drawOrb(c,x,y,col,dir,o={}){
  const t=performance.now(),seed=hash(col+(o.name||""))%1000;
- const dk=shade(col,-.32),lt=shade(col,.14);
  c.save();c.translate(x,y);
  if(o.dead){
-  c.fillStyle="rgba(0,0,0,.35)";c.beginPath();c.ellipse(2,12,30,9,0,0,7);c.fill();
-  // boots sticking out
-  c.fillStyle=shade(col,-.5);c.beginPath();c.ellipse(-19,9,10,6.5,-.5,0,7);c.ellipse(19,10,10,6.5,.5,0,7);c.fill();
-  const g=c.createLinearGradient(0,-10,0,16);g.addColorStop(0,lt);g.addColorStop(.5,col);g.addColorStop(1,dk);
-  c.fillStyle=g;c.beginPath();c.ellipse(0,4,24,13,0,0,7);c.fill();
-  c.fillStyle="#2a2f45";c.fillRect(-23,7,46,4);c.fillStyle="#ffc53d";c.fillRect(-3,6,6,6);
-  c.strokeStyle="#111";c.lineWidth=3;c.lineCap="round";
-  for(const ex of[-8,8]){c.beginPath();c.moveTo(ex-4,-4);c.lineTo(ex+4,3);c.moveTo(ex+4,-4);c.lineTo(ex-4,3);c.stroke()}
-  // antenna snapped off and lying beside the body
+  /* knocked over on its side: X eyes, treads in the air, antenna sparking */
+  c.fillStyle="rgba(0,0,0,.35)";c.beginPath();c.ellipse(2,13,31,8,0,0,7);c.fill();
+  c.save();c.translate(0,5);c.rotate(-Math.PI/2);c.scale(.66,1);
+  c.fillStyle="#2a3146";rr(c,-14,R-3,11,8,3.5);c.fill();rr(c,3,R-3,11,8,3.5);c.fill();
+  c.strokeStyle="#8a93ad";c.lineWidth=3;c.lineCap="round";c.beginPath();c.moveTo(0,-R);c.lineTo(2,-R-5);c.stroke();
+  botBody(c,col,1,"x",t,seed,false);c.restore();
+  if((t/260+seed)%3<.5){c.fillStyle="#ffd447";c.beginPath();c.arc(-27,1,2.2,0,7);c.arc(-30,-3,1.4,0,7);c.fill()}
   if(o.hat>=0){c.save();c.translate(36,R-4);c.rotate(.5);c.scale(.8,.8);drawHat(c,o.hat|0,1,t);c.restore()}
   c.restore();return;
  }
  if(o.ghost)c.globalAlpha=.5;
  const walking=o.walk&&!o.ghost,ph=walking?t/95:0,sw=walking?Math.sin(ph):0;
- const b=(o.bob||0)+(walking?Math.abs(Math.cos(ph))*2.5:0)+(o.ghost?3+Math.sin(t/400+seed)*3:0);
- // ground shadow
- c.fillStyle="rgba(0,0,0,.35)";c.beginPath();c.ellipse(0,R+2,R*.9*(o.ghost?.7:1),5,0,0,7);c.fill();
- // boots
- if(!o.ghost){
-  for(const side of[-1,1]){
-   const lift=Math.max(0,side*sw)*4,fx=side*9+dir*2-side*sw*2.5,fy=R-1-lift,rot=side*.35+(walking?side*sw*.25:0);
-   const fg=c.createLinearGradient(0,fy-7,0,fy+7);fg.addColorStop(0,shade(col,-.2));fg.addColorStop(1,shade(col,-.55));
-   c.fillStyle=fg;c.beginPath();c.ellipse(fx,fy,10.5,6.8,rot,0,7);c.fill();
-   c.strokeStyle="rgba(0,0,0,.3)";c.lineWidth=1.2;c.stroke();
-   c.fillStyle="rgba(255,255,255,.08)";c.beginPath();c.ellipse(fx-side*1.5,fy-3,4.5,1.8,rot,0,7);c.fill();
-  }
- }
+ const b=(o.bob||0)+(walking?Math.abs(Math.cos(ph))*2.2:0)+(o.ghost?3+Math.sin(t/400+seed)*3:0);
+ c.fillStyle="rgba(0,0,0,.35)";c.beginPath();c.ellipse(0,R+2,R*.95*(o.ghost?.7:1),5,0,0,7);c.fill();
+ // treads
+ if(!o.ghost){for(const side of[-1,1]){const lift=Math.max(0,side*sw)*4,fx=side*8.5+dir*1.5-side*sw*2;
+  c.fillStyle="#2a3146";rr(c,fx-6,R-4-lift,12,7.5,3.2);c.fill();c.fillStyle="rgba(255,255,255,.12)";c.fillRect(fx-4,R-3-lift,8,1.4)}}
  c.translate(0,-b);
- // back arm (behind body)
- c.fillStyle=dk;c.beginPath();c.arc(-dir*(R+1),3-sw*4,5,0,7);c.fill();
- // body
- c.beginPath();
- if(o.ghost){c.arc(0,0,R,Math.PI,0);for(let i=0;i<=6;i++){const px=R-i*(2*R/6),py=R*.75+(i%2?5:0)+Math.sin(t/200+i)*1.5;c.lineTo(px,py)}c.closePath()}else c.arc(0,0,R,0,7);
- const g=c.createRadialGradient(-6,-8,4,0,0,R+2);g.addColorStop(0,lt);g.addColorStop(.6,col);g.addColorStop(1,dk);c.fillStyle=g;c.fill();
- c.strokeStyle="rgba(0,0,0,.35)";c.lineWidth=1.5;c.stroke();
- // rim light on the shaded side
- c.strokeStyle="rgba(180,220,255,.1)";c.lineWidth=2;c.beginPath();c.arc(0,0,R-1.5,.2,1.3);c.stroke();
- // belly panel and utility belt
- c.save();c.beginPath();c.arc(0,0,R,0,7);c.clip();
- c.fillStyle="rgba(255,255,255,.08)";c.beginPath();c.ellipse(dir*3,8,10,6,0,0,7);c.fill();
- c.fillStyle="#2a2f45";c.fillRect(-R,9,2*R,5);
- c.fillStyle="#3b4262";c.fillRect(-dir*12-3,8,6,7);
- c.restore();
- c.fillStyle="#ffc53d";c.fillRect(dir*4-3,8.5,6,6);c.fillStyle="#2a2f45";c.fillRect(dir*4-1,10.5,2,2);
- // glossy highlight
- c.fillStyle="rgba(255,255,255,.12)";c.beginPath();c.ellipse(-7,-10,5,3,-.6,0,7);c.fill();
- // eyes with blink
+ // back arm
+ c.fillStyle=shade(col,-.45);c.beginPath();c.arc(-dir*(R+.5),3-sw*3.5,5,0,7);c.fill();
+ // antenna (a hat takes its place)
+ if(!(o.hat>=0)){c.strokeStyle="#8a93ad";c.lineWidth=3;c.lineCap="round";c.beginPath();c.moveTo(0,-R);c.lineTo(0,-R-6);c.stroke();
+  c.fillStyle=((t/900+seed)%3<.25)?"#fff3b0":"#ffd447";c.beginPath();c.arc(0,-R-8.5,3.4,0,7);c.fill();c.strokeStyle="rgba(0,0,0,.35)";c.lineWidth=1;c.stroke()}
  const bl=((t/1000+seed)%4.2)<.13;
- const ex1=dir*5-5,ex2=dir*5+5;
- if(bl){c.strokeStyle="#0b0f1a";c.lineWidth=2;c.beginPath();c.moveTo(ex1-4,-3);c.lineTo(ex1+4,-3);c.moveTo(ex2-4,-3);c.lineTo(ex2+4,-3);c.stroke()}
- else{
-  c.fillStyle="#fff";c.beginPath();c.ellipse(ex1,-3,4.6,6,0,0,7);c.ellipse(ex2,-3,4.6,6,0,0,7);c.fill();
-  c.strokeStyle="rgba(0,0,0,.25)";c.lineWidth=1;c.stroke();
-  c.fillStyle="#0b0f1a";c.beginPath();c.arc(ex1+dir*1.6,-2,2.5,0,7);c.arc(ex2+dir*1.6,-2,2.5,0,7);c.fill();
-  c.fillStyle="#fff";c.beginPath();c.arc(ex1+dir*1.6-1,-3.2,.9,0,7);c.arc(ex2+dir*1.6-1,-3.2,.9,0,7);c.fill();
- }
- // brows and cheeks
- c.strokeStyle=dk;c.lineWidth=1.8;c.beginPath();c.moveTo(ex1-3.5,-10.5);c.lineTo(ex1+3,-11);c.moveTo(ex2-3,-11);c.lineTo(ex2+3.5,-10.5);c.stroke();
- c.fillStyle="rgba(255,120,140,.45)";c.beginPath();c.ellipse(ex1-dir*2.5,4,2.6,1.6,0,0,7);c.ellipse(ex2+dir*2.5,4,2.6,1.6,0,0,7);c.fill();
- if(o.hat>=0)drawHat(c,o.hat|0,dir,t);
- // front arm (mitten) swinging
- c.fillStyle=shade(col,-.15);c.beginPath();c.arc(dir*(R+1),4+sw*4,5.5,0,7);c.fill();c.strokeStyle="rgba(0,0,0,.3)";c.lineWidth=1.2;c.stroke();
- c.fillStyle="rgba(255,255,255,.3)";c.beginPath();c.arc(dir*(R+1)-1.5,2.5+sw*4,1.6,0,7);c.fill();
+ botBody(c,col,dir,o.ghost?"static":bl?"blink":"eyes",t,seed,!!o.ghost);
+ if(o.hat>=0){c.save();c.translate(0,-2.5);drawHat(c,o.hat|0,dir,t);c.restore()}
+ // front arm
+ c.fillStyle=shade(col,-.2);c.beginPath();c.arc(dir*(R+.5),4+sw*3.5,5.5,0,7);c.fill();c.strokeStyle="rgba(5,8,18,.6)";c.lineWidth=1.2;c.stroke();
+ c.fillStyle="rgba(255,255,255,.3)";c.beginPath();c.arc(dir*(R+.5)-1.5,2.5+sw*3.5,1.6,0,7);c.fill();
  c.restore();
  if(o.name){c.save();c.font="600 14px Inter,sans-serif";c.textAlign="center";c.lineWidth=4;c.strokeStyle="rgba(5,8,18,.85)";const ny=y-R-(TALL_HATS.has(o.hat)?40:30);c.strokeText(o.name,x,ny);c.fillStyle=o.nameCol||"#fff";c.fillText(o.name,x,ny);c.restore()}
 }
@@ -1209,6 +1209,7 @@ function applyHost(st){
  const firstLook=!P.bodySeen.size&&!P.bodiesChecked;P.bodiesChecked=true;
  for(const b of st.bodies||[]){const key=st.gid+":"+b[0];if(P.bodySeen.has(key))continue;P.bodySeen.add(key);if(firstLook)continue;
   BODY_FX[b[0]]=performance.now();
+  if(b[0]===P.pid&&b[3]===P.pid){if(st.ph==="play"){SND.fx("bang");setTimeout(()=>SND.fx("hit"),250);toast("That was a crewmate! Your shot backfired and you're out. Ghosts can still finish tasks.",5000);const f=$("#killFlash");f.style.transition="none";f.style.opacity="1";requestAnimationFrame(()=>{f.style.transition="opacity .9s";f.style.opacity="0"})}continue}
   if(b[0]===P.pid&&st.ph==="play"){playKillFx(b[3]);SND.fx(b[3]===st.sher&&!st.imp.includes(b[3])?"bang":"hit")}
   if(b[3]===P.pid){SND.fx(P.isImp?"kill":"bang");P.x=b[1];P.y=b[2];S.nr.presence({x:P.x,y:P.y}).catch(()=>{});const f=$("#killFlash");f.style.transition="none";f.style.opacity="1";requestAnimationFrame(()=>{f.style.transition="opacity .6s";f.style.opacity="0"})}}
  if(P.alive&&!alive&&st.ph==="play"){P.alive=false;if(P.vent>=0)exitVent();stopScan();closeCams();if(!st.bodies.some(b=>b[0]===P.pid))toast(P.isImp?"You were eliminated. As a ghost you can still sabotage!":"You were eliminated. Ghosts can still finish tasks!",4000)}
@@ -1251,7 +1252,7 @@ function showReveal(st){
  bannerOrb(P.pid);
  if(P.isImp){const mates=st.imp.filter(i=>i!==P.pid).map(nameOf);setBanner("Impostor","impT","Eliminate crewmates without getting caught. Your tasks are fake: answering them doesn't count, but it helps you blend in."+(mates.length?" Your teammate"+(mates.length>1?"s":"")+": "+mates.join(", ")+".":""))}
  else if(P.isEng)setBanner("Engineer","engT",`You're on the crew: answer questions at your ${st.cfg.tasks} task stations. You can also use the vents to get around fast (press V on a vent). You can stay inside for ${ENG_IN/1000} seconds, then the vents need ${ENG_CD/1000} seconds to cool down. Careful: people may think you're the impostor!`);
- else if(P.isSher)setBanner("Sheriff","sherT",`You're on the crew: answer questions at your ${st.cfg.tasks} task stations. Once per game you can take out any player standing near you, impostor or not, so choose wisely! Your shot unlocks after 20 seconds.`);
+ else if(P.isSher)setBanner("Sheriff","sherT",`You're on the crew: answer questions at your ${st.cfg.tasks} task stations. Once per game you can shoot a player standing near you. Hit an impostor and they're out. Hit a crewmate and your shot backfires: YOU are out instead. Your shot unlocks after 20 seconds.`);
  else setBanner("Crewmate","crewT",`Answer review questions at your ${st.cfg.tasks} task stations. There ${st.imp.length===1?"is 1 impostor":"are "+st.imp.length+" impostors"} among you`+(st.sher?", and a Sheriff hiding in the crew.":".")+(st.eng?" One crewmate is an Engineer who can use the vents.":""));
 }
 function showEject(st){
@@ -1595,7 +1596,7 @@ function hudButtons(){
  {const sb=$("#sndBtn"),off=!!(st&&st.cfg&&st.cfg.snd===false);if(sb.hidden!==off)sb.hidden=off;const ic=SND.muted?"🔇":"🔊";if(sb.textContent!==ic)sb.textContent=ic}
  $("#bUse").classList.toggle("on",NB.use>=0||NB.btn||NB.fix>=0||NB.door>=0||NB.cam);setTxt($("#bUse").firstChild,NB.fix>=0?"FIX":NB.door>=0?"OPEN":NB.use<0&&NB.cam?"CAMS":NB.use<0&&NB.btn?"MEETING":"USE");
  if(st){const sb=st.sab;const doorsOk=!(st.dr&&st.dr.length)&&!(st.drc>0);$("#bSab").classList.toggle("on",(!sb&&!(st.sabCd>0))||doorsOk);
-  const nShut=Array.isArray(st.dr)?st.dr.length:0;if(nShut&&!P.doorsWere&&P.alive)toast(P.isImp?"Doors sealed.":"The doors slammed shut! Answer a question at a door to open it.",3200);P.doorsWere=nShut>0;
+  const nShut=Array.isArray(st.dr)?st.dr.length:0;if(nShut&&!P.doorsWere&&P.alive)toast(P.isImp?"Doors sealed for 25 seconds.":"The doors slammed shut! They open by themselves in 25 seconds, or answer a question at a door to open it now.",4000);P.doorsWere=nShut>0;
   if(P.door!=null&&!(st.ph==="play"&&Array.isArray(st.dr)&&st.dr.includes(P.door))){$("#qModal").hidden=true;P.door=null;P.task=null}setTxt($("#sabcd"),st.sabCd>0?st.sabCd+"s":"X");
   const bar=$("#sabBar");if(sb&&st.ph==="play"){bar.hidden=false;const bc="hud"+(SAB[sb.k].crit?"":" lights");if(bar.className!==bc)bar.className=bc;setTxt($("#sabTitle"),SAB[sb.k].title);setTxt($("#sabTime"),SAB[sb.k].crit?(sb.secs|0)+"s":"");
    const left=panelsOf(sb.k).filter(i=>!sb.fixed.includes(i)).map(i=>PANELS[i].room);setTxt($("#sabHelp"),(P.alive?"Fix it: answer a question at the panel in ":"Panels left: ")+left.join(" and ")+(panelsOf(sb.k).length>1?" ("+sb.fixed.length+"/"+panelsOf(sb.k).length+" done)":""));}
@@ -1656,7 +1657,7 @@ $("#resumeBtn").onclick=async()=>{
   const d=Math.max(0,Date.now()-v.t),h=v.h||{},sh=x=>typeof x==="number"&&isFinite(x)?x+d:x;
   S.mode="host";H.code=v.code;$("#hCode").textContent=v.code;
   H.st=v.st;H.cfg={...H.cfg,...(h.cfg||{})};H.setId=h.setId||v.st.set||null;
-  H.deadline=sh(h.deadline);H.sabReady=sh(h.sabReady);H.doorReady=sh(h.doorReady);H.sherReady=sh(h.sherReady);H.sabDeadline=sh(h.sabDeadline);
+  H.deadline=sh(h.deadline);H.sabReady=sh(h.sabReady);H.doorReady=sh(h.doorReady);H.sherReady=sh(h.sherReady);H.sabDeadline=sh(h.sabDeadline);H.drOpenAt=sh(h.drOpenAt);H.drLeft=h.drLeft||null;
   H.killT={};for(const k in h.killT||{})H.killT[k]=sh(h.killT[k]);
   H.sabN=h.sabN||0;H.auto=h.auto||{};H.autoAcc=h.autoAcc||{};H.lastDn=h.lastDn||{};H.final=h.final||null;H.absent={};H.lastTick=0;H.forceEnd=false;H.uiKey="";H.pub="";H.snd=null;
   /* never replay an action from before or during the outage */
@@ -1672,7 +1673,7 @@ function publish(){let st=H.st,s=JSON.stringify(st);if(s!==H.pub){H.pub=s;S.nr.p
 /* the projector tab keeps a copy of the game so a refresh or browser crash can be resumed */
 const HSAVE="ir-host-save",hls={get(){try{return JSON.parse(localStorage.getItem(HSAVE)||"null")}catch(e){return null}},set(v){try{localStorage.setItem(HSAVE,JSON.stringify(v))}catch(e){}},del(){try{localStorage.removeItem(HSAVE)}catch(e){}}};
 function saveHost(force){if(!H.st||!H.code)return;const now=Date.now();if(!force&&now-(H.savedAt||0)<500){if(!H.saveT)H.saveT=setTimeout(()=>{H.saveT=null;saveHost(true)},500);return}H.savedAt=now;
- hls.set({v:1,code:H.code,t:now,st:H.st,h:{deadline:H.deadline,killT:H.killT,sabReady:H.sabReady,doorReady:H.doorReady,sherReady:H.sherReady,sabDeadline:H.sabDeadline,sabN:H.sabN,auto:H.auto,autoAcc:H.autoAcc,lastDn:H.lastDn,final:H.final,setId:H.setId,cfg:H.cfg,lastSeq:H.lastSeq}})}
+ hls.set({v:1,code:H.code,t:now,st:H.st,h:{deadline:H.deadline,killT:H.killT,sabReady:H.sabReady,doorReady:H.doorReady,sherReady:H.sherReady,sabDeadline:H.sabDeadline,drOpenAt:H.drOpenAt,drLeft:H.drLeft,sabN:H.sabN,auto:H.auto,autoAcc:H.autoAcc,lastDn:H.lastDn,final:H.final,setId:H.setId,cfg:H.cfg,lastSeq:H.lastSeq}})}
 addEventListener("pagehide",()=>{if(S.mode==="host")saveHost(true)});
 function resumable(){const v=hls.get();if(!v||v.v!==1||!v.st||!v.code||Date.now()-v.t>3*3600e3||v.st.ph==="end")return null;return v}
 const alive=id=>!H.st.dead.includes(id);
@@ -1718,6 +1719,7 @@ function hostTick(fast){
   st.sc=st.sher&&!st.shot?Math.max(0,Math.ceil((H.sherReady-now)/1000)):0;
   st.sabCd=st.sab||st.cfg.sab===false?0:Math.max(0,Math.ceil((H.sabReady-now)/1000));
   st.drc=st.cfg.sab===false?0:Math.max(0,Math.ceil((H.doorReady-now)/1000));
+  if(st.dr&&st.dr.length){if(now>=(H.drOpenAt||0)){st.dr=[];st.dro=0}else st.dro=Math.ceil((H.drOpenAt-now)/1000)}else st.dro=0;
   if(st.ph==="play"){st.kc={};for(const i of st.imp)if(alive(i))st.kc[i]=Math.max(0,Math.ceil((st.cfg.cd*1000-(now-(H.killT[i]||now)))/1000));
   checkWin();}
  }
@@ -1728,7 +1730,7 @@ function hostTick(fast){
   st.m.vd=vd;
   if(now>=H.deadline||(voters.length&&vd.length>=voters.length)||H.forceEnd){H.forceEnd=false;tally(counts,now)}
  }
- if(st.ph==="eject"&&now>=H.deadline){if(!checkWin(true)){st.ph="play";st.bodies=[];st.imp.forEach(i=>H.killT[i]=now);H.sabReady=now+20000;H.doorReady=Math.max(H.doorReady||0,now+20000)}}
+ if(st.ph==="eject"&&now>=H.deadline){if(!checkWin(true)){st.ph="play";st.bodies=[];st.imp.forEach(i=>H.killT[i]=now);H.sabReady=now+20000;H.doorReady=Math.max(H.doorReady||0,now+20000);if(st.dr&&st.dr.length&&H.drLeft)H.drOpenAt=now+H.drLeft;H.drLeft=null}}
  hostSounds(H.st);publish();if(!fast)renderHost();
 }
 function handleAct(pid,pr,a,now){
@@ -1738,14 +1740,17 @@ function handleAct(pid,pr,a,now){
   st.dead.push(tg);st.bodies.push([tg,Math.round(tp.x),Math.round(tp.y),pid]);H.killT[pid]=now;checkWin()}
  else if(a.t==="r"){const b=(st.bodies||[]).find(b=>b[0]===a.p);if(!b||Math.hypot(pr.x-b[1],pr.y-b[2])>REP_D+90)return;startMeeting(pid,a.p,now)}
  else if(a.t==="x"){const tg=a.p;if(pid!==st.sher||st.shot||now<H.sherReady||tg===pid||!st.roster.includes(tg)||!alive(tg)||pr.vt>=0)return;const tp=H.players.get(tg)?.presence;if(!tp||tp.vt>=0||Math.hypot(pr.x-tp.x,pr.y-tp.y)>KILL_D+110)return;
-  st.shot=true;st.dead.push(tg);st.bodies.push([tg,Math.round(tp.x),Math.round(tp.y),pid]);checkWin()}
+  st.shot=true;
+  if(st.imp.includes(tg)){st.dead.push(tg);st.bodies.push([tg,Math.round(tp.x),Math.round(tp.y),pid])}
+  else{st.dead.push(pid);st.bodies.push([pid,Math.round(pr.x),Math.round(pr.y),pid])} /* wrong guess: the Sheriff goes down, the crewmate lives */
+  checkWin()}
  else if(a.t==="s"){const k=a.p;if(!st.imp.includes(pid)||st.cfg.sab===false||st.sab||now<H.sabReady||pr.vt>=0||!SAB[k])return;st.sab={k,id:++H.sabN,fixed:[],secs:SAB[k].crit?SAB_T:0};H.sabDeadline=now+SAB_T*1000}
  else if(a.t==="f"){const q=PANELS[a.p];if(!q||!st.sab||q.k!==st.sab.k||st.sab.fixed.includes(a.p)||Math.hypot(pr.x-q.x,pr.y-q.y)>USE_D+90)return;st.sab.fixed.push(a.p);if(st.sab.fixed.length>=panelsOf(st.sab.k).length){st.sab=null;H.sabReady=now+30000}}
- else if(a.t==="d"){if(!st.imp.includes(pid)||st.cfg.sab===false||(st.dr&&st.dr.length)||now<H.doorReady||pr.vt>=0)return;st.dr=DOORS.map((_,i)=>i);H.doorReady=now+DOOR_CD}
+ else if(a.t==="d"){if(!st.imp.includes(pid)||st.cfg.sab===false||(st.dr&&st.dr.length)||now<H.doorReady||pr.vt>=0)return;st.dr=DOORS.map((_,i)=>i);H.doorReady=now+DOOR_CD;H.drOpenAt=now+DOOR_OPEN_MS;H.drLeft=null}
  else if(a.t==="o"){const i=a.p,d=DOORS[i];if(!d||!st.dr||!st.dr.includes(i)||Math.hypot(pr.x-d.cx,pr.y-d.cy)>USE_D+90)return;st.dr=st.dr.filter(j=>j!==i)}
  else if(a.t==="e"){if(st.sab&&SAB[st.sab.k].crit)return;if((st.em[pid]||0)>=st.cfg.em||Math.hypot(pr.x-BTN.x,pr.y-BTN.y)>BTN_D+90)return;st.em[pid]=(st.em[pid]||0)+1;startMeeting(pid,null,now)}
 }
-function startMeeting(by,body,now){const st=H.st;if(st.ph!=="play")return;st.sab=null;st.ph="meet";st.m={id:(st.m?st.m.id:0)+1,by,body,secs:st.cfg.vt,vd:[]};H.deadline=now+st.cfg.vt*1000+2600;if(screen==="hostv")playMeetFx(st.m,()=>{})}
+function startMeeting(by,body,now){const st=H.st;if(st.ph!=="play")return;st.sab=null;if(st.dr&&st.dr.length)H.drLeft=Math.max(1000,(H.drOpenAt||now)-now);st.ph="meet";st.m={id:(st.m?st.m.id:0)+1,by,body,secs:st.cfg.vt,vd:[]};H.deadline=now+st.cfg.vt*1000+2600;if(screen==="hostv")playMeetFx(st.m,()=>{})}
 function tally(counts,now){
  const st=H.st;let best=null,bc=0,tie=false;
  for(const [k,c] of Object.entries(counts)){if(c>bc){best=k;bc=c;tie=false}else if(c===bc)tie=true}
@@ -1823,7 +1828,7 @@ function renderHost(force){
   </div>
   <p class="note" style="margin:0">${(()=>{const n=H.players.size,mx=Math.max(1,Math.floor((n-1)/2));return n>=3?`With ${n} players: up to ${mx} impostor${mx>1?"s":""} (the game never allows half or more). About 1 impostor per 6–8 players plays well, so ${Math.max(1,Math.round(n/7))} for this group.`:"About 1 impostor per 6–8 players plays well."})()}</p>
   <label class="check"><input type="checkbox" id="cEng"${H.cfg.eng!==false?" checked":""}> Add an Engineer (a crewmate who can use the vents)</label>
-  <label class="check"><input type="checkbox" id="cSher"${H.cfg.sher!==false?" checked":""}> Add a Sheriff (a crewmate who can take out one player per game)</label>
+  <label class="check"><input type="checkbox" id="cSher"${H.cfg.sher!==false?" checked":""}> Add a Sheriff (a crewmate with one shot per game; shooting a crewmate takes out the Sheriff instead)</label>
   <label class="check"><input type="checkbox" id="cSab"${H.cfg.sab!==false?" checked":""}> Impostors can sabotage (lights, engine, life support)</label>
   <label class="check"><input type="checkbox" id="cSnd"${H.cfg.snd!==false?" checked":""}> Sound effects on student devices (music plays only on this screen)</label>
   <label class="check"><input type="checkbox" id="cConf"${H.cfg.conf?" checked":""}> Reveal whether ejected players were impostors</label>
@@ -1838,7 +1843,7 @@ function renderHost(force){
   const pr=st.prog||[0,1],pct=Math.round(100*pr[0]/Math.max(1,pr[1]));
   let head="",body="";
   if(st.ph==="reveal")head=`<h2>Roles are being revealed…</h2><p class="note">Students are seeing whether they're crew or impostor.</p>`;
-  if(st.ph==="play")head=`<h2>Round in progress</h2><p class="note">${st.dead.length} eliminated · ${esc(st.tt)}</p>`+(st.dr&&st.dr.length?`<p style="font-size:18px;font-weight:700;color:var(--yel);margin:0">DOORS SEALED · ${st.dr.length} still closed</p>`:"")+(st.sab?`<p style="font-size:22px;font-weight:700;color:${SAB[st.sab.k].crit?"var(--red)":"var(--yel)"};margin:0">${SAB[st.sab.k].title}${SAB[st.sab.k].crit?" · "+st.sab.secs+"s":""} <span class="note">(${st.sab.fixed.length} of ${panelsOf(st.sab.k).length} fixed)</span></p>`:"");
+  if(st.ph==="play")head=`<h2>Round in progress</h2><p class="note">${st.dead.length} eliminated · ${esc(st.tt)}</p>`+(st.dr&&st.dr.length?`<p style="font-size:18px;font-weight:700;color:var(--yel);margin:0">DOORS SEALED · ${st.dr.length} still closed${st.dro>0?" · open in "+st.dro+"s":""}</p>`:"")+(st.sab?`<p style="font-size:22px;font-weight:700;color:${SAB[st.sab.k].crit?"var(--red)":"var(--yel)"};margin:0">${SAB[st.sab.k].title}${SAB[st.sab.k].crit?" · "+st.sab.secs+"s":""} <span class="note">(${st.sab.fixed.length} of ${panelsOf(st.sab.k).length} fixed)</span></p>`:"");
   if(st.ph==="meet"){const m=st.m;head=`<div class="mtop"><h2 style="color:var(--red)">${m.body?"Body reported":"Emergency meeting"}</h2><span class="timer">${Math.floor(m.secs/60)}:${String(m.secs%60).padStart(2,"0")}</span></div><p style="font-size:20px;margin:0">${m.body?`${esc(nameOf(m.by))} found ${esc(nameOf(m.body))}.`:`${esc(nameOf(m.by))} called a meeting.`} Discuss out loud, then vote on your device.</p><p class="note">${(m.vd||[]).length} of ${st.roster.filter(alive).length} have voted</p><div><button id="hEndVote">End voting now</button></div>`}
   if(st.ph==="eject"){const r=st.m.res;head=`<h2>${r.ej?esc(nameOf(r.ej))+" was ejected"+(st.cfg.conf?(r.imp?". They were an Impostor.":". They were not an Impostor."):"."):(r.tie?"Tie vote: no one was ejected.":"No one was ejected.")}</h2><p class="note">${esc((r.t||[]).map(([k,n])=>(k==="skip"?"Skip":nameOf(k))+": "+n).join(" · "))}</p>`}
   if(st.ph==="end"){
