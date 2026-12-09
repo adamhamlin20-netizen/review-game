@@ -418,7 +418,7 @@ button.vcard:not(:disabled):hover{background:#f5f8fa;border-color:#ff9f1c}
 <script src="config.js"></script>
 <script>
 {
-const APP_VERSION="1.32",APP_BUILT="Dec 9, 2026";
+const APP_VERSION="1.33",APP_BUILT="Dec 9, 2026";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -1647,7 +1647,7 @@ function nearby(){
  for(const si of list){const s=ST[si];const dn=P.isImp?P.fake.has(si):P.done.has(si);if(dn)continue;const d=Math.hypot(s.x-P.x,s.y-P.y);if(d<best){best=d;r.use=si}}
  if(!P.alive)return r;
  for(const b of st.bodies||[]){if(Math.hypot(b[1]-P.x,b[2]-P.y)<REP_D&&!segBlocked(P.x,P.y,b[1],b[2])){r.body=b[0];break}}
- if(Math.hypot(BTN.x-P.x,BTN.y-P.y)<BTN_D&&(st.em[P.pid]||0)<st.cfg.em&&!(st.sab&&SAB[st.sab.k].crit))r.btn=true;
+ if(Math.hypot(BTN.x-P.x,BTN.y-P.y)<BTN_D&&(st.em[P.pid]||0)<st.cfg.em&&!(st.sab&&SAB[st.sab.k].crit)){if(st.emc>0)r.btnWait=st.emc;else r.btn=true}
  if(P.isSher&&!st.shot){let sd=KILL_D;for(const [pid,p] of playersFromPeers()){if(pid===P.pid||!st.roster.includes(pid)||st.dead.includes(pid)||p.presence.vt>=0)continue;const d=Math.hypot(p.presence.x-P.x,p.presence.y-P.y);if(d<sd&&!segBlocked(P.x,P.y,p.presence.x,p.presence.y)){sd=d;r.shoot=pid}}}
  if(P.isImp||(P.isEng&&canVent())){let vd=VENT_D;VENTS.forEach((v,i)=>{const d=Math.hypot(v.x-P.x,v.y-P.y);if(d<vd){vd=d;r.vent=i}})}
  if(P.isImp){let kd=KILL_D;for(const [pid,p] of playersFromPeers()){if(pid===P.pid||!st.roster.includes(pid)||st.imp.includes(pid)||st.dead.includes(pid)||p.presence.vt>=0)continue;const d=Math.hypot(p.presence.x-P.x,p.presence.y-P.y);if(d<kd&&!segBlocked(P.x,P.y,p.presence.x,p.presence.y)){kd=d;r.kill=pid}}}
@@ -1667,7 +1667,7 @@ function moveVent(j){if(P.vent<0)return;SND.fx("vent");VENT_FX[P.vent]=performan
 function exitVent(){if(P.vent<0)return;SND.fx("vent");if(P.isEng)P.engCd=performance.now()+ENG_CD;VENT_FX[P.vent]=performance.now();P.vent=-1;$("#ventNav").hidden=true;S.nr.presence({vt:-1}).catch(()=>{})}
 function renderVentNav(){const box=$("#ventBtns");box.textContent="";for(const j of ventLinks(P.vent)){const b=document.createElement("button");b.textContent="→ "+VENTS[j].room;b.onclick=()=>moveVent(j);box.append(b)}const x=document.createElement("button");x.className="go";x.textContent="Climb out (V)";x.onclick=exitVent;box.append(x);$("#ventNav").hidden=false}
 function doVent(){if(P.vent>=0)exitVent();else if(NB.vent>=0)enterVent(NB.vent)}
-function doUse(){if(P.cam){closeCams();return}if(P.task!=null||$("#qModal").hidden===false||P.vent>=0||P.scanning)return;if(NB.fix>=0)openFix(NB.fix);else if(NB.door>=0)openDoor(NB.door);else if(NB.use>=0)openTask(NB.use);else if(NB.cam)openCams();else if(NB.btn)act("e")}
+function doUse(){if(P.cam){closeCams();return}if(P.task!=null||$("#qModal").hidden===false||P.vent>=0||P.scanning)return;if(NB.fix>=0)openFix(NB.fix);else if(NB.door>=0)openDoor(NB.door);else if(NB.use>=0)openTask(NB.use);else if(NB.cam)openCams();else if(NB.btn)act("e");else if(NB.btnWait)toast("Emergency meetings open in "+NB.btnWait+"s",1800)}
 function doReport(){if(NB.body)act("r",NB.body)}
 function doKill(){const st=P.st;if(P.vent<0&&NB.kill&&st&&st.kc&&st.kc[P.pid]===0){act("k",NB.kill);const f=$("#killFlash");f.style.transition="none";f.style.opacity="1";requestAnimationFrame(()=>{f.style.transition="opacity .6s";f.style.opacity="0"})}}
 $("#sndBtn").onclick=()=>{SND.setMuted(!SND.muted);if(!SND.muted)SND.fx("click")};
@@ -1862,7 +1862,7 @@ function hudButtons(){
  const st=P.st;NB=nearby();
  if(st&&st.ph==="play"&&st.sab&&SAB[st.sab.k].crit)SND.fx("siren",.95);
  {const sb=$("#sndBtn"),off=!!(st&&st.cfg&&st.cfg.snd===false);if(sb.hidden!==off)sb.hidden=off;const ic=SND.muted?"🔇":"🔊";if(sb.textContent!==ic)sb.textContent=ic}
- $("#bUse").classList.toggle("on",NB.use>=0||NB.btn||NB.fix>=0||NB.door>=0||NB.cam);setTxt($("#bUse").firstChild,NB.fix>=0?"FIX":NB.door>=0?"OPEN":NB.use<0&&NB.cam?"CAMS":NB.use<0&&NB.btn?"MEETING":"USE");
+ $("#bUse").classList.toggle("on",NB.use>=0||NB.btn||NB.fix>=0||NB.door>=0||NB.cam);setTxt($("#bUse").firstChild,NB.fix>=0?"FIX":NB.door>=0?"OPEN":NB.use<0&&NB.cam?"CAMS":NB.use<0&&NB.btn?"MEETING":NB.use<0&&NB.btnWait?"MEETING "+NB.btnWait+"s":"USE");
  if(st){const sb=st.sab;const doorsOk=!(st.dr&&st.dr.length)&&!(st.drc>0);$("#bSab").classList.toggle("on",(!sb&&!(st.sabCd>0))||doorsOk);
   const nShut=Array.isArray(st.dr)?st.dr.length:0;if(nShut&&!P.doorsWere&&P.alive)toast(P.isImp?"Doors sealed for 25 seconds.":"The doors slammed shut! They open by themselves in 25 seconds, or answer a question at a door to open it now.",4000);P.doorsWere=nShut>0;
   if(P.door!=null&&!(st.ph==="play"&&Array.isArray(st.dr)&&st.dr.includes(P.door))){$("#qModal").hidden=true;P.door=null;P.task=null}setTxt($("#sabcd"),st.sabCd>0?st.sabCd+"s":"X");
@@ -1925,7 +1925,7 @@ $("#resumeBtn").onclick=async()=>{
   const d=Math.max(0,Date.now()-v.t),h=v.h||{},sh=x=>typeof x==="number"&&isFinite(x)?x+d:x;
   S.mode="host";H.code=v.code;$("#hCode").textContent=v.code;
   H.st=v.st;H.cfg={...H.cfg,...(h.cfg||{})};H.setId=h.setId||v.st.set||null;
-  H.deadline=sh(h.deadline);H.sabReady=sh(h.sabReady);H.doorReady=sh(h.doorReady);H.sherReady=sh(h.sherReady);H.sabDeadline=sh(h.sabDeadline);H.drOpenAt=sh(h.drOpenAt);H.drLeft=h.drLeft||null;H.resUntil=sh(h.resUntil);
+  H.deadline=sh(h.deadline);H.sabReady=sh(h.sabReady);H.doorReady=sh(h.doorReady);H.sherReady=sh(h.sherReady);H.emReady=sh(h.emReady);H.sabDeadline=sh(h.sabDeadline);H.drOpenAt=sh(h.drOpenAt);H.drLeft=h.drLeft||null;H.resUntil=sh(h.resUntil);
   H.killT={};for(const k in h.killT||{})H.killT[k]=sh(h.killT[k]);
   H.sabN=h.sabN||0;H.auto=h.auto||{};H.autoAcc=h.autoAcc||{};H.lastDn=h.lastDn||{};H.final=h.final||null;H.absent={};H.lastTick=0;H.forceEnd=false;H.uiKey="";H.pub="";H.snd=null;
   /* never replay an action from before or during the outage */
@@ -1941,7 +1941,7 @@ function publish(){let st=H.st,s=JSON.stringify(st);if(s!==H.pub){H.pub=s;S.nr.p
 /* the projector tab keeps a copy of the game so a refresh or browser crash can be resumed */
 const HSAVE="ir-host-save",hls={get(){try{return JSON.parse(localStorage.getItem(HSAVE)||"null")}catch(e){return null}},set(v){try{localStorage.setItem(HSAVE,JSON.stringify(v))}catch(e){}},del(){try{localStorage.removeItem(HSAVE)}catch(e){}}};
 function saveHost(force){if(!H.st||!H.code)return;const now=Date.now();if(!force&&now-(H.savedAt||0)<500){if(!H.saveT)H.saveT=setTimeout(()=>{H.saveT=null;saveHost(true)},500);return}H.savedAt=now;
- hls.set({v:1,code:H.code,t:now,st:H.st,h:{deadline:H.deadline,killT:H.killT,sabReady:H.sabReady,doorReady:H.doorReady,sherReady:H.sherReady,sabDeadline:H.sabDeadline,drOpenAt:H.drOpenAt,drLeft:H.drLeft,resUntil:H.resUntil,sabN:H.sabN,auto:H.auto,autoAcc:H.autoAcc,lastDn:H.lastDn,final:H.final,setId:H.setId,cfg:H.cfg,lastSeq:H.lastSeq}})}
+ hls.set({v:1,code:H.code,t:now,st:H.st,h:{deadline:H.deadline,killT:H.killT,sabReady:H.sabReady,doorReady:H.doorReady,sherReady:H.sherReady,emReady:H.emReady,sabDeadline:H.sabDeadline,drOpenAt:H.drOpenAt,drLeft:H.drLeft,resUntil:H.resUntil,sabN:H.sabN,auto:H.auto,autoAcc:H.autoAcc,lastDn:H.lastDn,final:H.final,setId:H.setId,cfg:H.cfg,lastSeq:H.lastSeq}})}
 addEventListener("pagehide",()=>{if(S.mode==="host")saveHost(true)});
 function resumable(){const v=hls.get();if(!v||v.v!==1||!v.st||!v.code||Date.now()-v.t>3*3600e3||v.st.ph==="end")return null;return v}
 const alive=id=>!H.st.dead.includes(id);
@@ -1965,7 +1965,7 @@ function hostTick(fast){
  for(const p of S.nr.peers()){const pr=p.presence;if(pr&&pr.role==="player"&&typeof pr.pid==="string"&&/^[a-z0-9]{4,12}$/.test(pr.pid)){const ex=pl.get(pr.pid);if(!ex||p.updatedAt>ex.updatedAt)pl.set(pr.pid,p)}}
  H.players=pl;
  for(const [pid,p] of pl){const a=p.presence.a;if(a&&typeof a.n==="number"&&a.n>(H.lastSeq[pid]||0)){H.lastSeq[pid]=a.n;if(st.ph==="play"&&st.roster.includes(pid))handleAct(pid,p.presence,a,now)}}
- if(st.ph==="reveal"&&now>=H.deadline){st.ph="play";st.imp.forEach(i=>H.killT[i]=now);H.sabReady=now+20000;H.doorReady=now+20000;H.sherReady=now+20000}
+ if(st.ph==="reveal"&&now>=H.deadline){st.ph="play";st.imp.forEach(i=>H.killT[i]=now);H.sabReady=now+20000;H.doorReady=now+20000;H.sherReady=now+20000;H.emReady=now+EM_START_MS}
  if(st.ph==="play"||st.ph==="meet"){
   for(const id of st.roster){if(pl.has(id)){delete H.absent[id];continue}if(!alive(id))continue;H.absent[id]=H.absent[id]||now;if(now-H.absent[id]>ABSENT_MS){st.dead.push(id);st.left=(st.left||[]).concat(id)}}
  }
@@ -1984,6 +1984,7 @@ function hostTick(fast){
  }
  if(st.ph==="play"){
   if(st.sab&&SAB[st.sab.k].crit){st.sab.secs=Math.max(0,Math.ceil((H.sabDeadline-now)/1000));if(now>=H.sabDeadline){st.ph="end";st.win="imp";st.why=st.sab.k==="engine"?"The engine melted down.":"The oxygen ran out.";st.kc={};st.sab=null;H.final=snapshotStats()}}
+  st.emc=Math.max(0,Math.ceil(((H.emReady||0)-now)/1000));
   st.sc=st.sher&&!st.shot?Math.max(0,Math.ceil((H.sherReady-now)/1000)):0;
   st.sabCd=st.sab||st.cfg.sab===false?0:Math.max(0,Math.ceil((H.sabReady-now)/1000));
   st.drc=st.cfg.sab===false?0:Math.max(0,Math.ceil((H.doorReady-now)/1000));
@@ -2000,7 +2001,7 @@ function hostTick(fast){
  }
  else if(st.ph==="meet"&&st.m.res){st.m.rs=Math.max(0,Math.ceil((H.resUntil-now)/1000));
   if(now>=H.resUntil){const ej=st.m.res.ej;if(ej&&!st.dead.includes(ej))st.dead.push(ej);st.ph="eject";H.deadline=now+7000;if(screen==="hostv")playEjectFx(st)}}
- if(st.ph==="eject"&&now>=H.deadline){if(!checkWin(true)){st.ph="play";st.bodies=[];st.imp.forEach(i=>H.killT[i]=now);H.sabReady=now+20000;H.doorReady=Math.max(H.doorReady||0,now+20000);if(st.dr&&st.dr.length&&H.drLeft)H.drOpenAt=now+H.drLeft;H.drLeft=null}}
+ if(st.ph==="eject"&&now>=H.deadline){if(!checkWin(true)){st.ph="play";st.bodies=[];st.imp.forEach(i=>H.killT[i]=now);H.sabReady=now+20000;H.emReady=now+EM_CD_MS;H.doorReady=Math.max(H.doorReady||0,now+20000);if(st.dr&&st.dr.length&&H.drLeft)H.drOpenAt=now+H.drLeft;H.drLeft=null}}
  hostSounds(H.st);publish();if(!fast)renderHost();
 }
 function handleAct(pid,pr,a,now){
@@ -2018,10 +2019,11 @@ function handleAct(pid,pr,a,now){
  else if(a.t==="f"){const q=PANELS[a.p];if(!q||!st.sab||q.k!==st.sab.k||st.sab.fixed.includes(a.p)||Math.hypot(pr.x-q.x,pr.y-q.y)>USE_D+90)return;st.sab.fixed.push(a.p);if(st.sab.fixed.length>=panelsOf(st.sab.k).length){st.sab=null;H.sabReady=now+30000}}
  else if(a.t==="d"){if(!st.imp.includes(pid)||st.cfg.sab===false||(st.dr&&st.dr.length)||now<H.doorReady||pr.vt>=0)return;st.dr=DOORS.map((_,i)=>i);H.doorReady=now+DOOR_CD;H.drOpenAt=now+DOOR_OPEN_MS;H.drLeft=null}
  else if(a.t==="o"){const i=a.p,d=DOORS[i];if(!d||!st.dr||!st.dr.includes(i)||Math.hypot(pr.x-d.cx,pr.y-d.cy)>USE_D+90)return;st.dr=st.dr.filter(j=>j!==i)}
- else if(a.t==="e"){if(st.sab&&SAB[st.sab.k].crit)return;if((st.em[pid]||0)>=st.cfg.em||Math.hypot(pr.x-BTN.x,pr.y-BTN.y)>BTN_D+90)return;st.em[pid]=(st.em[pid]||0)+1;startMeeting(pid,null,now)}
+ else if(a.t==="e"){if(st.sab&&SAB[st.sab.k].crit)return;if(now<(H.emReady||0))return;if((st.em[pid]||0)>=st.cfg.em||Math.hypot(pr.x-BTN.x,pr.y-BTN.y)>BTN_D+90)return;st.em[pid]=(st.em[pid]||0)+1;startMeeting(pid,null,now)}
 }
 function startMeeting(by,body,now){const st=H.st;if(st.ph!=="play")return;st.sab=null;if(st.dr&&st.dr.length)H.drLeft=Math.max(1000,(H.drOpenAt||now)-now);st.ph="meet";st.m={id:(st.m?st.m.id:0)+1,by,body,secs:st.cfg.vt,vd:[]};H.deadline=now+st.cfg.vt*1000+2600;if(screen==="hostv")playMeetFx(st.m,()=>{})}
-const RES_MS=5000; /* the vote results stay up this long before the ejection plays */
+const RES_MS=5000;
+const EM_START_MS=30000,EM_CD_MS=10000; /* no emergency meetings in the first 30 s of a game, then 10 s after each meeting */ /* the vote results stay up this long before the ejection plays */
 function tally(counts,now){
  const st=H.st;let best=null,bc=0,tie=false;
  for(const [k,c] of Object.entries(counts)){if(c>bc){best=k;bc=c;tie=false}else if(c===bc)tie=true}
@@ -2053,7 +2055,7 @@ function startGame(){
  const imp=shuffle(ids.slice()).slice(0,ni);
  const nm={};ids.forEach(id=>{const pr=H.players.get(id).presence;nm[id]=[String(pr.nm||"Player").slice(0,14),Math.max(0,Math.min(11,pr.col|0)),Math.max(-1,Math.min(HATS.length-1,typeof pr.hat==="number"?pr.hat|0:-1))]});
  const set=H.sets.find(s=>s.id===H.setId);
- H.st={ph:"reveal",gid:rid(6),set:H.setId,tt:set?set.title:"",cfg:{...H.cfg},roster:ids,imp,nm,dead:[],bodies:[],em:{},m:null,prog:[0,1],kc:{},win:null,sab:null,sabCd:0,dr:[],drc:0,sher:null,shot:false,sc:0};H.sabReady=Infinity;H.doorReady=Infinity;H.sabN=0;H.sherReady=Infinity;
+ H.st={ph:"reveal",gid:rid(6),set:H.setId,tt:set?set.title:"",cfg:{...H.cfg},roster:ids,imp,nm,dead:[],bodies:[],em:{},m:null,prog:[0,1],kc:{},win:null,sab:null,sabCd:0,dr:[],drc:0,sher:null,shot:false,sc:0,emc:0};H.sabReady=Infinity;H.doorReady=Infinity;H.sabN=0;H.sherReady=Infinity;H.emReady=Infinity;
  {const crewIds=ids.filter(i=>!imp.includes(i));if(H.cfg.sher!==false&&crewIds.length>=2)H.st.sher=crewIds[Math.floor(Math.random()*crewIds.length)];
   {const pool=shuffle(crewIds.slice());H.st.scan=pool.slice(0,crewIds.length>=6?2:1)}
   const rest=crewIds.filter(i=>i!==H.st.sher);if(H.cfg.eng!==false&&crewIds.length>=3&&rest.length)H.st.eng=rest[Math.floor(Math.random()*rest.length)]}
