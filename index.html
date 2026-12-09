@@ -156,7 +156,31 @@ label{font-size:14px;color:var(--dim);display:block;margin-bottom:6px}
 .banner p{font-size:clamp(17px,2.2vw,21px);color:#c7d0e6;margin:0;max-width:34em}
 .banner canvas{width:160px;height:160px}
 .crewT{color:var(--cyan)}.impT{color:var(--red)}
-#meet .card{width:min(900px,100%)}
+#meet .card{width:min(1000px,100%);padding:18px 20px;gap:10px;background:#16203a;border:3px solid #3a4a72}
+#meet .timer{font:700 clamp(16px,2.4vw,22px) Inter,system-ui,sans-serif;color:#c3cde0}
+.vgrid{display:grid;grid-template-columns:repeat(var(--cols,2),minmax(0,1fr));gap:8px;--ch:64px}
+.vcard{display:flex;align-items:center;gap:10px;height:var(--ch);min-height:0;padding:0 10px 0 4px;border-radius:12px;background:#e4ebf8;color:#141b2e;border:2px solid #b7c4e0;position:relative;text-align:left;font-weight:800;overflow:visible;box-shadow:0 2px 0 #9fb0d4}
+button.vcard{cursor:pointer}button.vcard:disabled{cursor:default;opacity:1}
+button.vcard:not(:disabled):hover{background:#f2f6ff;border-color:#ffc53d}
+.vcard.picked{border-color:#ffc53d;box-shadow:0 0 0 3px #ffc53d}
+.vcard.dead{background:#8d95a8;border-color:#737b8f;color:#2a2f3d;box-shadow:none}
+.vcard.ej{border-color:#e5484d;box-shadow:0 0 0 3px #e5484d}
+.vav{position:relative;flex:none;width:calc(var(--ch) - 8px);height:calc(var(--ch) - 8px)}
+.vav canvas{width:100%;height:100%;display:block}
+.vcard.dead .vav canvas{filter:grayscale(1) brightness(.75)}
+.vx::before,.vx::after{content:"";position:absolute;left:8%;top:46%;width:84%;height:12%;background:#d62f3a;border-radius:4px;transform:rotate(45deg);box-shadow:0 0 0 2px rgba(0,0,0,.25)}
+.vx::after{transform:rotate(-45deg)}
+.vstamp{position:absolute;left:-8px;top:-4px;padding:2px 4px;border-radius:6px;background:#fff;border:2px solid #d62f3a;color:#d62f3a;font:900 clamp(7px,calc(var(--ch)*.15),12px)/1.05 Inter,sans-serif;letter-spacing:.03em;white-space:nowrap;transform:rotate(-14deg);box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.vbody{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.vnm{font-size:clamp(13px,calc(var(--ch)*.34),24px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vsub{font-size:clamp(10px,calc(var(--ch)*.18),13px);font-weight:700;color:#3b4252}
+.vchecks{display:flex;gap:3px;flex-wrap:nowrap;align-items:center;overflow:hidden}
+.vchecks i{font-style:normal;display:grid;place-items:center;width:clamp(14px,calc(var(--ch)*.28),22px);height:clamp(14px,calc(var(--ch)*.28),22px);border-radius:50%;background:#1f9d55;color:#fff;font-size:clamp(9px,calc(var(--ch)*.18),14px);font-weight:900}
+.vchecks b{font-size:clamp(12px,calc(var(--ch)*.26),18px);color:#1f6b3f;font-weight:900}
+.vmega{flex:none;width:calc(var(--ch)*.42);height:calc(var(--ch)*.42);max-width:30px;max-height:30px}
+.vmega svg{width:100%;height:100%}
+.vskip{display:inline-flex;align-items:center;gap:8px;font-weight:800;color:#e9eef9}
+.mfoot{align-items:center}
 #meet h2{font-size:clamp(28px,4vw,40px);color:var(--red)}
 .mtop{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
 .timer{font-family:"Chakra Petch";font-size:30px;font-weight:700;white-space:nowrap}
@@ -364,11 +388,11 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
  <div id="mgMsg"></div>
 </div></div>
 <div class="overlay" id="banner" hidden><div class="banner"><canvas id="bannerCv" width="320" height="320"></canvas><h2 id="bTitle"></h2><p id="bText"></p><div id="bExtra"></div></div></div>
-<div class="overlay" id="meet" hidden><div class="card">
- <div class="mtop"><h2 id="mTitle">Emergency meeting</h2><span class="timer" id="mTimer">0:00</span></div>
+<div class="overlay" id="meet" hidden><div class="card" id="meetCard">
+ <div class="mtop"><h2 id="mTitle">Who is the impostor?</h2><span class="timer" id="mTimer"></span></div>
  <p class="note" id="mSub" style="margin:0"></p>
- <div class="votes" id="mVotes"></div>
- <div class="row"><button id="mSkip">Skip vote</button><button id="mCast" class="go" disabled>Vote</button><span class="note" id="mNote"></span></div>
+ <div class="vgrid" id="mVotes"></div>
+ <div class="row mfoot"><button id="mSkip">Skip vote</button><span id="mSkipRes" class="vskip" hidden></span><button id="mCast" class="go" disabled>Vote</button><span class="note" id="mNote"></span></div>
 </div></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -377,7 +401,7 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 <script src="config.js"></script>
 <script>
 {
-const APP_VERSION="1.29",APP_BUILT="Dec 8, 2026";
+const APP_VERSION="1.30",APP_BUILT="Dec 8, 2026";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -1535,25 +1559,57 @@ function answer(qi,ai,btn,opts){
 $("#qClose").onclick=()=>{$("#qModal").hidden=true;P.task=null;P.fix=null;P.door=null};
 
 /* ---------- meeting ---------- */
-function renderMeeting(){
- const st=P.st;if(!st||!st.m)return;const m=st.m;
- if(st.ph==="meet"&&m.secs<=10&&m.secs>0&&m.secs!==P.sndTick){P.sndTick=m.secs;SND.fx("tick")}
- $("#mTitle").textContent=m.body?"Body reported":"Emergency meeting";
- $("#mSub").textContent=m.body?`${nameOf(m.by)} found ${nameOf(m.body)}. Discuss, then vote out who you think is the impostor.`:`${nameOf(m.by)} called a meeting. Discuss, then vote.`;
- const s=m.secs|0;$("#mTimer").textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
- const box=$("#mVotes"),vd=new Set(m.vd||[]);
- const key=JSON.stringify([st.roster,st.dead,m.vd,P.pick,P.vote]);
- if(box.dataset.k!==key){box.dataset.k=key;box.textContent="";
-  for(const pid of st.roster){const dead=st.dead.includes(pid);const b=document.createElement("button");b.className="vote"+(dead?" deadv":"");b.disabled=dead||!P.alive||!!P.vote;b.setAttribute("aria-pressed",P.pick===pid);
-   const d=document.createElement("span");d.className="dot";d.style.background=colOf(colIdx(pid));b.append(d);
-   const n=document.createElement("span");n.textContent=nameOf(pid)+(pid===P.pid?" (you)":"");if(P.isImp&&st.imp.includes(pid))n.style.color="var(--red)";b.append(n);
-   if(dead){const x=document.createElement("span");x.className="xx";x.textContent="✕";b.append(x)}
-   if(vd.has(pid)){const v=document.createElement("span");v.className="vd";v.textContent="Voted";b.append(v)}
-   b.onclick=()=>{P.pick=pid;renderMeeting()};box.append(b)}
- }
- $("#mSkip").disabled=!P.alive||!!P.vote;$("#mCast").disabled=!P.alive||!!P.vote||!P.pick;
- $("#mNote").textContent=!P.alive?"Ghosts can't vote.":P.vote?(P.vote==="skip"?"You skipped.":"You voted for "+nameOf(P.vote)+"."):"";
+/* ---------- voting cards: one per player; "VOTED" stamps while voting, checkmarks when results show ---------- */
+const MEGA_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h3l7 4V6L6 10H3z" fill="#e5484d"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" stroke="#e5484d" stroke-width="2" fill="none" stroke-linecap="round"/></svg>';
+function voteGrid(box,st,me){
+ const m=st.m,res=m.res,vd=new Set(m.vd||[]),counts=new Map((res&&res.t)||[]),ids=st.roster,n=ids.length;
+ box.textContent="";
+ const wAvail=box.clientWidth||Math.min(window.innerWidth-60,900);
+ let cols=n<=10?2:n<=18?3:4;cols=Math.max(1,Math.min(cols,Math.floor(wAvail/150)||1));
+ const rows=Math.ceil(n/cols),hAvail=Math.max(240,window.innerHeight-(me?290:330));
+ const ch=Math.max(42,Math.min(80,Math.floor((hAvail-(rows-1)*8)/rows)));
+ box.style.setProperty("--cols",cols);box.style.setProperty("--ch",ch+"px");
+ const dpr=Math.min(2,window.devicePixelRatio||1),av=ch-8;
+ for(const pid of ids){
+  const dead=st.dead.includes(pid),card=document.createElement(me?"button":"div");
+  card.className="vcard"+(dead?" dead":"")+(me&&me.pick===pid&&!res?" picked":"")+(res&&res.ej===pid?" ej":"");
+  if(me){card.type="button";card.disabled=dead||!me.alive||!!me.vote||!!res;card.setAttribute("aria-pressed",me.pick===pid);card.onclick=()=>me.onPick(pid)}
+  const cv=document.createElement("canvas");cv.width=cv.height=Math.round(av*dpr);cv.setAttribute("aria-hidden","true");
+  const c=cv.getContext("2d");c.scale(dpr*av/58,dpr*av/58);drawOrb(c,29,36,colOf(colIdx(pid)),1,{hat:hatOf(pid)});
+  const av2=document.createElement("span");av2.className="vav";av2.append(cv);
+  if(dead){const x=document.createElement("span");x.className="vx";av2.append(x)}
+  if(vd.has(pid)&&!res&&!dead){const s=document.createElement("span");s.className="vstamp";s.textContent="VOTED";av2.append(s)}
+  const body=document.createElement("span");body.className="vbody";
+  const nm=document.createElement("span");nm.className="vnm";nm.textContent=nameOf(pid)+(me&&pid===me.pid?" (you)":"");
+  if(me&&me.isImp&&st.imp.includes(pid))nm.style.color="#c0182b";body.append(nm);
+  if(dead){const d=document.createElement("span");d.className="vsub";d.textContent="Eliminated";body.append(d)}
+  if(res){const k=counts.get(pid)||0;if(k)body.append(checkRow(k,ch>=60?10:6))}
+  card.setAttribute("aria-label",nameOf(pid)+(dead?", eliminated":"")+(vd.has(pid)&&!res?", has voted":"")+(res?", "+(counts.get(pid)||0)+" votes":"")+(pid===m.by?", called this meeting":""));
+  card.append(av2,body);
+  if(pid===m.by){const mg=document.createElement("span");mg.className="vmega";mg.innerHTML=MEGA_SVG;mg.title="Called this meeting";card.append(mg)}
+  box.append(card)}
 }
+function checkRow(k,max=10){const r=document.createElement("span");r.className="vchecks";r.setAttribute("aria-label",k+(k===1?" vote":" votes"));
+ const show=k>max?1:k; /* too many to fit: one checkmark and the count */
+ for(let i=0;i<show;i++){const ck=document.createElement("i");ck.textContent="✓";r.append(ck)}
+ if(k>max){const more=document.createElement("b");more.textContent="×"+k;r.append(more)}return r}
+function renderMeeting(){
+ const st=P.st;if(!st||!st.m)return;const m=st.m,res=m.res;
+ if(st.ph==="meet"&&!res&&m.secs<=10&&m.secs>0&&m.secs!==P.sndTick){P.sndTick=m.secs;SND.fx("tick")}
+ if(res&&P.resSeen!==m.id){P.resSeen=m.id;SND.fx("vote")}
+ $("#mTitle").textContent=res?"Voting results":"Who is the impostor?";
+ $("#mSub").textContent=m.body?`${nameOf(m.by)} found ${nameOf(m.body)}'s body.`+(res?"":" Discuss, then vote."):`${nameOf(m.by)} called an emergency meeting.`+(res?"":" Discuss, then vote.");
+ $("#mTimer").textContent=res?"Proceeding in: "+(m.rs|0)+"s":"Voting ends in: "+(m.secs|0)+"s";
+ const box=$("#mVotes");
+ const key=JSON.stringify([st.roster,st.dead,m.vd,P.pick,P.vote,res?res.t:0,innerWidth,innerHeight]);
+ if(box.dataset.k!==key){box.dataset.k=key;voteGrid(box,st,{pid:P.pid,alive:P.alive,vote:P.vote,pick:P.pick,isImp:P.isImp,onPick:pid=>{P.pick=pid;renderMeeting()}})}
+ $("#mSkip").hidden=!!res;$("#mCast").hidden=!!res;
+ const sr=$("#mSkipRes");sr.hidden=!res;if(res){const k=(new Map(res.t||[])).get("skip")||0;sr.textContent="Skipped:";if(k)sr.append(checkRow(k));else sr.append(" none")}
+ $("#mSkip").disabled=!P.alive||!!P.vote;$("#mCast").disabled=!P.alive||!!P.vote||!P.pick;
+ $("#mCast").textContent=P.pick&&!P.vote?"Vote for "+nameOf(P.pick):"Vote";
+ $("#mNote").textContent=res?"":!P.alive?"Ghosts can't vote.":P.vote?(P.vote==="skip"?"You skipped.":"You voted for "+nameOf(P.vote)+"."):"Tap a player, then Vote.";
+}
+addEventListener("resize",()=>{if(!$("#meet").hidden)renderMeeting()});
 function castVote(v){if(!P.st||!P.st.m)return;SND.fx("vote");P.vote=v;S.nr.presence({v:{m:P.st.m.id,v}}).catch(()=>{});renderMeeting()}
 $("#mSkip").onclick=()=>castVote("skip");$("#mCast").onclick=()=>P.pick&&castVote(P.pick);
 
@@ -1852,7 +1908,7 @@ $("#resumeBtn").onclick=async()=>{
   const d=Math.max(0,Date.now()-v.t),h=v.h||{},sh=x=>typeof x==="number"&&isFinite(x)?x+d:x;
   S.mode="host";H.code=v.code;$("#hCode").textContent=v.code;
   H.st=v.st;H.cfg={...H.cfg,...(h.cfg||{})};H.setId=h.setId||v.st.set||null;
-  H.deadline=sh(h.deadline);H.sabReady=sh(h.sabReady);H.doorReady=sh(h.doorReady);H.sherReady=sh(h.sherReady);H.sabDeadline=sh(h.sabDeadline);H.drOpenAt=sh(h.drOpenAt);H.drLeft=h.drLeft||null;
+  H.deadline=sh(h.deadline);H.sabReady=sh(h.sabReady);H.doorReady=sh(h.doorReady);H.sherReady=sh(h.sherReady);H.sabDeadline=sh(h.sabDeadline);H.drOpenAt=sh(h.drOpenAt);H.drLeft=h.drLeft||null;H.resUntil=sh(h.resUntil);
   H.killT={};for(const k in h.killT||{})H.killT[k]=sh(h.killT[k]);
   H.sabN=h.sabN||0;H.auto=h.auto||{};H.autoAcc=h.autoAcc||{};H.lastDn=h.lastDn||{};H.final=h.final||null;H.absent={};H.lastTick=0;H.forceEnd=false;H.uiKey="";H.pub="";H.snd=null;
   /* never replay an action from before or during the outage */
@@ -1868,7 +1924,7 @@ function publish(){let st=H.st,s=JSON.stringify(st);if(s!==H.pub){H.pub=s;S.nr.p
 /* the projector tab keeps a copy of the game so a refresh or browser crash can be resumed */
 const HSAVE="ir-host-save",hls={get(){try{return JSON.parse(localStorage.getItem(HSAVE)||"null")}catch(e){return null}},set(v){try{localStorage.setItem(HSAVE,JSON.stringify(v))}catch(e){}},del(){try{localStorage.removeItem(HSAVE)}catch(e){}}};
 function saveHost(force){if(!H.st||!H.code)return;const now=Date.now();if(!force&&now-(H.savedAt||0)<500){if(!H.saveT)H.saveT=setTimeout(()=>{H.saveT=null;saveHost(true)},500);return}H.savedAt=now;
- hls.set({v:1,code:H.code,t:now,st:H.st,h:{deadline:H.deadline,killT:H.killT,sabReady:H.sabReady,doorReady:H.doorReady,sherReady:H.sherReady,sabDeadline:H.sabDeadline,drOpenAt:H.drOpenAt,drLeft:H.drLeft,sabN:H.sabN,auto:H.auto,autoAcc:H.autoAcc,lastDn:H.lastDn,final:H.final,setId:H.setId,cfg:H.cfg,lastSeq:H.lastSeq}})}
+ hls.set({v:1,code:H.code,t:now,st:H.st,h:{deadline:H.deadline,killT:H.killT,sabReady:H.sabReady,doorReady:H.doorReady,sherReady:H.sherReady,sabDeadline:H.sabDeadline,drOpenAt:H.drOpenAt,drLeft:H.drLeft,resUntil:H.resUntil,sabN:H.sabN,auto:H.auto,autoAcc:H.autoAcc,lastDn:H.lastDn,final:H.final,setId:H.setId,cfg:H.cfg,lastSeq:H.lastSeq}})}
 addEventListener("pagehide",()=>{if(S.mode==="host")saveHost(true)});
 function resumable(){const v=hls.get();if(!v||v.v!==1||!v.st||!v.code||Date.now()-v.t>3*3600e3||v.st.ph==="end")return null;return v}
 const alive=id=>!H.st.dead.includes(id);
@@ -1918,13 +1974,15 @@ function hostTick(fast){
   if(st.ph==="play"){st.kc={};for(const i of st.imp)if(alive(i))st.kc[i]=Math.max(0,Math.ceil((st.cfg.cd*1000-(now-(H.killT[i]||now)))/1000));
   checkWin();}
  }
- if(st.ph==="meet"){
+ if(st.ph==="meet"&&!st.m.res){
   st.m.secs=Math.min(st.cfg.vt,Math.max(0,Math.ceil((H.deadline-now)/1000)));
   const voters=st.roster.filter(id=>alive(id)&&pl.has(id));const vd=[];const counts={};
   for(const id of voters){const v=pl.get(id).presence.v;if(v&&v.m===st.m.id&&(v.v==="skip"||(st.roster.includes(v.v)&&alive(v.v)))){vd.push(id);counts[v.v]=(counts[v.v]||0)+1}}
   st.m.vd=vd;
   if(now>=H.deadline||(voters.length&&vd.length>=voters.length)||H.forceEnd){H.forceEnd=false;tally(counts,now)}
  }
+ else if(st.ph==="meet"&&st.m.res){st.m.rs=Math.max(0,Math.ceil((H.resUntil-now)/1000));
+  if(now>=H.resUntil){const ej=st.m.res.ej;if(ej&&!st.dead.includes(ej))st.dead.push(ej);st.ph="eject";H.deadline=now+7000;if(screen==="hostv")playEjectFx(st)}}
  if(st.ph==="eject"&&now>=H.deadline){if(!checkWin(true)){st.ph="play";st.bodies=[];st.imp.forEach(i=>H.killT[i]=now);H.sabReady=now+20000;H.doorReady=Math.max(H.doorReady||0,now+20000);if(st.dr&&st.dr.length&&H.drLeft)H.drOpenAt=now+H.drLeft;H.drLeft=null}}
  hostSounds(H.st);publish();if(!fast)renderHost();
 }
@@ -1946,13 +2004,13 @@ function handleAct(pid,pr,a,now){
  else if(a.t==="e"){if(st.sab&&SAB[st.sab.k].crit)return;if((st.em[pid]||0)>=st.cfg.em||Math.hypot(pr.x-BTN.x,pr.y-BTN.y)>BTN_D+90)return;st.em[pid]=(st.em[pid]||0)+1;startMeeting(pid,null,now)}
 }
 function startMeeting(by,body,now){const st=H.st;if(st.ph!=="play")return;st.sab=null;if(st.dr&&st.dr.length)H.drLeft=Math.max(1000,(H.drOpenAt||now)-now);st.ph="meet";st.m={id:(st.m?st.m.id:0)+1,by,body,secs:st.cfg.vt,vd:[]};H.deadline=now+st.cfg.vt*1000+2600;if(screen==="hostv")playMeetFx(st.m,()=>{})}
+const RES_MS=5000; /* the vote results stay up this long before the ejection plays */
 function tally(counts,now){
  const st=H.st;let best=null,bc=0,tie=false;
  for(const [k,c] of Object.entries(counts)){if(c>bc){best=k;bc=c;tie=false}else if(c===bc)tie=true}
  const ej=(!best||tie||best==="skip")?null:best;
- if(ej)st.dead.push(ej);
  st.m.res={ej,imp:ej?st.imp.includes(ej):false,tie:tie&&bc>0,t:Object.entries(counts).sort((a,b)=>b[1]-a[1])};
- st.ph="eject";H.deadline=now+7000;if(screen==="hostv")playEjectFx(st);
+ H.resUntil=now+RES_MS;st.m.rs=Math.ceil(RES_MS/1000);
 }
 function checkWin(force){
  const st=H.st;if(st.ph!=="play"&&!force)return false;
@@ -2039,7 +2097,7 @@ function renderHost(force){
   let head="",body="";
   if(st.ph==="reveal")head=`<h2>Roles are being revealed…</h2><p class="note">Students are seeing whether they're crew or impostor.</p>`;
   if(st.ph==="play")head=`<h2>Round in progress</h2><p class="note">${st.dead.length} eliminated · ${esc(st.tt)}</p>`+(st.dr&&st.dr.length?`<p style="font-size:18px;font-weight:700;color:var(--yel);margin:0">DOORS SEALED · ${st.dr.length} still closed${st.dro>0?" · open in "+st.dro+"s":""}</p>`:"")+(st.sab?`<p style="font-size:22px;font-weight:700;color:${SAB[st.sab.k].crit?"var(--red)":"var(--yel)"};margin:0">${SAB[st.sab.k].title}${SAB[st.sab.k].crit?" · "+st.sab.secs+"s":""} <span class="note">(${st.sab.fixed.length} of ${panelsOf(st.sab.k).length} fixed)</span></p>`:"");
-  if(st.ph==="meet"){const m=st.m;head=`<div class="mtop"><h2 style="color:var(--red)">${m.body?"Body reported":"Emergency meeting"}</h2><span class="timer">${Math.floor(m.secs/60)}:${String(m.secs%60).padStart(2,"0")}</span></div><p style="font-size:20px;margin:0">${m.body?`${esc(nameOf(m.by))} found ${esc(nameOf(m.body))}.`:`${esc(nameOf(m.by))} called a meeting.`} Discuss out loud, then vote on your device.</p><p class="note">${(m.vd||[]).length} of ${st.roster.filter(alive).length} have voted</p><div><button id="hEndVote">End voting now</button></div>`}
+  if(st.ph==="meet"){const m=st.m,res=m.res,sk=res?(new Map(res.t||[])).get("skip")||0:0;head=`<div class="mtop"><h2 style="color:var(--red)">${res?"Voting results":"Who is the impostor?"}</h2><span class="timer">${res?"Proceeding in: "+(m.rs|0)+"s":"Voting ends in: "+(m.secs|0)+"s"}</span></div><p style="font-size:20px;margin:0">${m.body?`${esc(nameOf(m.by))} found ${esc(nameOf(m.body))}'s body.`:`${esc(nameOf(m.by))} called an emergency meeting.`}${res?"":" Discuss out loud, then vote on your device."}</p><div class="vgrid" id="hVoteGrid"></div>${res?`<p class="vskip" style="font-size:18px">Skipped: ${sk?"✓".repeat(Math.min(sk,10))+(sk>10?" ×"+sk:""):"none"}</p>`:`<p class="note">${(m.vd||[]).length} of ${st.roster.filter(alive).length} have voted</p><div><button id="hEndVote">End voting now</button></div>`}`}
   if(st.ph==="eject"){const r=st.m.res;head=`<h2>${r.ej?esc(nameOf(r.ej))+" was ejected"+(st.cfg.conf?(r.imp?". They were an Impostor.":". They were not an Impostor."):"."):(r.tie?"Tie vote: no one was ejected.":"No one was ejected.")}</h2><p class="note">${esc((r.t||[]).map(([k,n])=>(k==="skip"?"Skip":nameOf(k))+": "+n).join(" · "))}</p>`}
   if(st.ph==="end"){
    const f=H.final||{rows:[],miss:[]};
@@ -2061,6 +2119,7 @@ function renderHost(force){
   const tk=$("#hTasksT");if(tk)tk.onchange=()=>{H.showTasks=tk.checked;renderHost(true)};
   const mt=$("#hMapT");if(mt)mt.onchange=()=>{H.showMap=mt.checked;renderHost(true)};
   const ev=$("#hEndVote");if(ev)ev.onclick=()=>{H.forceEnd=true};
+  const hvg=$("#hVoteGrid");if(hvg)voteGrid(hvg,st,null);
   const nw=$("#hNew");if(nw)nw.onclick=newRound;
   const he=$("#hEnd");if(he)he.onclick=()=>{if(!he.dataset.sure){he.dataset.sure=1;he.textContent="Click again to end the round";return}H.final=snapshotStats();H.st.ph="end";H.st.win="none";H.st.why="The teacher ended the round.";H.st.kc={};publish();renderHost(true)};
  }
