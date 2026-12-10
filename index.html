@@ -677,7 +677,7 @@ button.vcard:not(:disabled):hover{background:#f5f8fa;border-color:#ff9f1c}
 <script src="config.js"></script>
 <script>
 {
-const APP_VERSION="1.46",APP_BUILT="Dec 10, 2026";
+const APP_VERSION="1.47",APP_BUILT="Dec 10, 2026";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -801,7 +801,7 @@ RAW_MAPS.station={id:"station",name:"Space Station",theme:"station",ww:2700,wh:1
  panels:[
  {k:"lights",room:"Storage",name:"Lights panel",x:1180,y:960},
  {k:"engine",room:"Engine",name:"Engine coolant",x:200,y:1070},{k:"engine",room:"Reactor",name:"Reactor coolant",x:520,y:1300},
- {k:"o2",room:"Library",name:"Oxygen filter",x:1880,y:500},{k:"o2",room:"Navigation",name:"Oxygen valve",x:2480,y:870}],
+ {k:"o2",room:"Library",name:"Oxygen filter",x:1880,y:500},{k:"o2",room:"Navigation",name:"Oxygen valve",x:2500,y:592}],
  /* security cameras: where each feed looks, and where the camera hangs on the wall */
  cams:[{n:"Cafeteria hall",x:1300,y:790,px:1268,py:690},{n:"Engine hall",x:670,y:850,px:638,py:770},{n:"Navigation hall",x:2240,y:680,px:2240,py:646},{n:"Comms hall",x:1700,y:1220,px:1700,py:1186}],cam:[560,330],sec:[2160,1275],
  st:[
