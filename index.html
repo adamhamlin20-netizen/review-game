@@ -677,7 +677,7 @@ button.vcard:not(:disabled):hover{background:#f5f8fa;border-color:#ff9f1c}
 <script src="config.js"></script>
 <script>
 {
-const APP_VERSION="1.45",APP_BUILT="Dec 10, 2026";
+const APP_VERSION="1.46",APP_BUILT="Dec 10, 2026";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -797,11 +797,11 @@ RAW_MAPS.station={id:"station",name:"Space Station",theme:"station",ww:2700,wh:1
  {room:"Med Bay",x:720,y:520,net:1},{room:"Archives",x:680,y:1180,net:1},{room:"Storage",x:1300,y:1200,net:1},
  {room:"Library",x:2170,y:280,net:2},{room:"Navigation",x:2420,y:600,net:2},{room:"Comms",x:1930,y:1150,net:2},
  {room:"Cafeteria",x:1540,y:610,net:3},{room:"Observatory",x:1500,y:1600,net:3}],
- sab:{lights:{label:"Lights",title:"LIGHTS ARE OUT",crit:false},engine:{label:"Engine",title:"ENGINE MELTDOWN",crit:true,lose:"The engine melted down."},o2:{label:"Oxygen",title:"OXYGEN DEPLETING",crit:true,lose:"The oxygen ran out."}},
+ sab:{lights:{label:"Lights",title:"LIGHTS ARE OUT",crit:false},engine:{label:"Engine",title:"ENGINE MELTDOWN",crit:true,lose:"The engine melted down."},o2:{label:"Oxygen",title:"OXYGEN DEPLETING",crit:true,t:60,lose:"The oxygen ran out."}},
  panels:[
  {k:"lights",room:"Storage",name:"Lights panel",x:1180,y:960},
  {k:"engine",room:"Engine",name:"Engine coolant",x:200,y:1070},{k:"engine",room:"Reactor",name:"Reactor coolant",x:520,y:1300},
- {k:"o2",room:"Greenhouse",name:"Oxygen filter",x:240,y:400},{k:"o2",room:"Med Bay",name:"Oxygen valve",x:560,y:320}],
+ {k:"o2",room:"Library",name:"Oxygen filter",x:1880,y:500},{k:"o2",room:"Navigation",name:"Oxygen valve",x:2480,y:870}],
  /* security cameras: where each feed looks, and where the camera hangs on the wall */
  cams:[{n:"Cafeteria hall",x:1300,y:790,px:1268,py:690},{n:"Engine hall",x:670,y:850,px:638,py:770},{n:"Navigation hall",x:2240,y:680,px:2240,py:646},{n:"Comms hall",x:1700,y:1220,px:1700,py:1186}],cam:[560,330],sec:[2160,1275],
  st:[
@@ -2896,7 +2896,7 @@ function handleAct(pid,pr,a,now){
   if(st.imp.includes(tg)){st.dead.push(tg);st.bodies.push([tg,Math.round(tp.x),Math.round(tp.y),pid])}
   else{st.dead.push(pid);st.bodies.push([pid,Math.round(pr.x),Math.round(pr.y),pid])} /* wrong guess: the Sheriff goes down, the crewmate lives */
   checkWin()}
- else if(a.t==="s"){const k=a.p;if(!st.imp.includes(pid)||st.cfg.sab===false||st.sab||now<H.sabReady||pr.vt>=0||!SAB[k])return;st.sab={k,id:++H.sabN,fixed:[],secs:SAB[k].crit?SAB_T:0};if(SAB[k].two)st.sab.fb=[];H.sabDeadline=now+SAB_T*1000}
+ else if(a.t==="s"){const k=a.p;if(!st.imp.includes(pid)||st.cfg.sab===false||st.sab||now<H.sabReady||pr.vt>=0||!SAB[k])return;const T=SAB[k].t||SAB_T;st.sab={k,id:++H.sabN,fixed:[],secs:SAB[k].crit?T:0};if(SAB[k].two)st.sab.fb=[];H.sabDeadline=now+T*1000}
  else if(a.t==="f"){const q=PANELS[a.p];if(!q||!st.sab||q.k!==st.sab.k||st.sab.fixed.includes(a.p)||Math.hypot(pr.x-q.x,pr.y-q.y)>USE_D+90)return;if(SAB[st.sab.k].two){st.sab.fb=st.sab.fb||[];if(st.sab.fb.includes(pid))return;st.sab.fb.push(pid)}st.sab.fixed.push(a.p);if(st.sab.fixed.length>=panelsOf(st.sab.k).length){st.sab=null;H.sabReady=now+30000}}
  else if(a.t==="d"){const r=a.p,ids=DOORS.map((d,i)=>d.room===r?i:-1).filter(i=>i>=0);H.drOpen=H.drOpen||{};H.roomCd=H.roomCd||{};
   if(!st.imp.includes(pid)||st.cfg.sab===false||!ids.length||now<H.doorReady||now<(H.roomCd[r]||0)||pr.vt>=0||ids.some(i=>(st.dr||[]).includes(i)))return;
