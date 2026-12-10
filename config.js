@@ -8,4 +8,4 @@ const FIREBASE_CONFIG = {
   appId: "1:825353262974:web:c923a6c95c2b027678c52f"
 };
 /* Google accounts allowed to host games and edit questions (lowercase). */
-const TEACHER_EMAILS = ["adam.hamlin20@gmail.com"];
+const TEACHER_EMAILS = ["adam.hamlin20@gmail.com","nromero@llschools.net","jebaca@llschools.net","cgarcia@llschools.net"];
