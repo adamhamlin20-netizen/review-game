@@ -161,6 +161,10 @@ label{font-size:14px;color:var(--dim);display:block;margin-bottom:6px}
 #mini canvas{width:min(94vw,1000px);aspect-ratio:27/17;max-height:80vh}
 #sndBtn{pointer-events:auto;right:max(12px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 12px);width:42px;height:42px;min-height:0;padding:0;border-radius:50%;background:rgba(10,15,30,.85);font-size:19px;line-height:1}
 #hVol{width:110px;accent-color:var(--yel)}
+.netoff{position:fixed;inset:0;z-index:10000;background:rgba(5,8,12,.82);display:flex;align-items:center;justify-content:center;padding:20px}
+.netoff[hidden]{display:none}
+.netoff .card{max-width:440px;display:flex;flex-direction:column;gap:14px;text-align:center}
+.netoff h2{margin:0}.netoff p{margin:0;color:var(--dim);line-height:1.45}
 #toast{left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 110px);background:rgba(10,15,30,.92);border:1px solid var(--edge);border-radius:12px;padding:10px 16px;font-weight:600;max-width:90vw;text-align:center}
 
 /* overlays */
@@ -532,6 +536,7 @@ button.vcard:not(:disabled):hover{background:#f5f8fa;border-color:#ff9f1c}
 </style>
 </head>
 <body>
+ <div id="netOff" class="netoff" hidden role="dialog" aria-labelledby="netTitle"><div class="card"><h2 id="netTitle">Disconnected</h2><p id="netMsg"></p><button id="netBtn" class="go" type="button">Reconnect</button></div></div>
 
 <div id="ver" aria-label="Game version"></div>
 <!-- HOME -->
@@ -677,7 +682,7 @@ button.vcard:not(:disabled):hover{background:#f5f8fa;border-color:#ff9f1c}
 <script src="config.js"></script>
 <script>
 {
-const APP_VERSION="1.47",APP_BUILT="Dec 10, 2026";
+const APP_VERSION="1.48",APP_BUILT="Dec 10, 2026";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -2108,7 +2113,7 @@ $("#joinForm").addEventListener("submit",async e=>{
  if(!name){err.textContent="Type your name so the class knows who you are.";return}
  if(!S.booted){err.textContent="Still connecting to the game server. Try again in a moment.";return}
  if(!S.room){err.textContent="Not connected to the game server yet. Reload the page and try again.";return}
- $("#joinBtn").disabled=true;
+ $("#joinBtn").disabled=true;netOnline();
  try{S.nr=await S.room.join("g-"+code.toLowerCase())}catch(x){err.textContent="Couldn't join that game ("+(x.code||"error")+"). Try again.";$("#joinBtn").disabled=false;return}
  $("#joinBtn").disabled=false;
  store.set("ir-nick",name);store.set("ir-code",code);
@@ -2124,7 +2129,26 @@ $("#joinForm").addEventListener("submit",async e=>{
  S.nr.onPeers(ch=>{P.peers=ch.peers;onPlayerPeers()},e=>{$("#wSub").textContent="Disconnected from the game ("+e.code+"). Reload to rejoin."});
  setTimeout(()=>{if(S.mode==="player"&&!P.st)$("#wSub").textContent="No host found yet for "+code+". Check the code on the board."},6000);
 });
-$("#leaveBtn").onclick=async()=>{try{await S.nr?.leave()}catch(e){}S.nr=null;S.mode=null;P.st=null;P.gid=null;P.lastHostSt=undefined;show("home")};
+$("#leaveBtn").onclick=async()=>{try{await S.nr?.leave()}catch(e){}S.nr=null;S.mode=null;P.st=null;P.gid=null;P.lastHostSt=undefined;try{closeOverlays()}catch(e){}$("#banner").hidden=true;show("home");netQuiet()};
+/* ===== free up connections: the free Firebase plan allows 100 devices online at once.
+   A student device disconnects ONLY when it has nothing to do: 2 minutes on the end-of-round screen,
+   or 5 minutes with no teacher screen at all. Never in the lobby or during a round. Teachers never auto-disconnect. */
+const NET={off:false,quiet:false,endT:0,goneT:0,endMs:120000,goneMs:300000};
+function netOffline(why){if(NET.off||!FB.db)return;NET.off=true;NET.quiet=false;try{FB.db.goOffline()}catch(e){}
+ $("#netMsg").textContent=why==="end"?"The round is over, so this device disconnected to make room for other classes. If your teacher starts another round, tap Reconnect.":"Your teacher's game screen has been gone for a while, so this device disconnected to make room for other classes. Tap Reconnect to look for it again.";
+ $("#netOff").hidden=false}
+function netQuiet(){/* back on the join page: no connection needed until the student joins again */
+ if(NET.off||!FB.db||S.canEdit||S.mode)return;NET.off=true;NET.quiet=true;try{FB.db.goOffline()}catch(e){}}
+function netOnline(){NET.endT=0;NET.goneT=0;if(!NET.off)return;NET.off=false;NET.quiet=false;try{FB.db.goOnline()}catch(e){}$("#netOff").hidden=true}
+$("#netBtn").onclick=()=>netOnline();
+setInterval(()=>{
+ if(NET.off||S.mode!=="player"||!S.nr)return;
+ const now=Date.now(),st=P.st,host=findHost(P.peers||[]);
+ if(!host||!st){NET.endT=0;NET.goneT=NET.goneT||now;if(now-NET.goneT>=NET.goneMs)netOffline("gone");return}
+ NET.goneT=0;
+ if(st.ph==="end"){NET.endT=NET.endT||now;if(now-NET.endT>=NET.endMs)netOffline("end")}
+ else NET.endT=0;  /* lobby, roles, play, meetings, ejections: always stay connected */
+},1000);
 
 let pidBc=null;try{pidBc=new BroadcastChannel("ir-pid");pidBc.onmessage=e=>{const d=e.data||{};if(d.q&&S.mode==="player"&&d.q===P.pid)pidBc.postMessage({a:d.q})}}catch(e){}
 function pidInUse(pid){if(!pidBc)return Promise.resolve(false);return new Promise(r=>{let done=false;const h=e=>{if(!done&&e.data&&e.data.a===pid){done=true;pidBc.removeEventListener("message",h);r(true)}};pidBc.addEventListener("message",h);pidBc.postMessage({q:pid});setTimeout(()=>{if(!done){done=true;pidBc.removeEventListener("message",h);r(false)}},300)})}
